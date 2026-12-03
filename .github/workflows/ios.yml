@@ -97,11 +97,32 @@ jobs:
         run: |
           mkdir -p ~/.appstoreconnect/private_keys
           KEY_PATH=~/.appstoreconnect/private_keys/AuthKey_${KEY_ID}.p8
-          echo "$KEY_B64" | base64 --decode > "$KEY_PATH"
+          # Accept the key as base64 (any line breaks / CRLF from Windows clipboards are ignored) or as the raw .p8 text.
+          if printf '%s' "$KEY_B64" | grep -q "BEGIN PRIVATE KEY"; then
+            printf '%s\n' "$KEY_B64" | tr -d '\r' > "$KEY_PATH"
+          else
+            printf '%s' "$KEY_B64" | tr -d ' \r\n\t' | base64 -D > "$KEY_PATH"
+          fi
+          grep -q "BEGIN PRIVATE KEY" "$KEY_PATH" || { echo "::error::ASC_KEY_P8_BASE64 is not a valid App Store Connect .p8 key (base64 or raw)"; exit 1; }
           AUTH=(-allowProvisioningUpdates -authenticationKeyPath "$KEY_PATH" -authenticationKeyID "$KEY_ID" -authenticationKeyIssuerID "$ISSUER")
-          xcodebuild archive -project "$PROJECT" -scheme App -configuration Release \
-            -destination 'generic/platform=iOS' -archivePath build/FNJEE.xcarchive \
-            DEVELOPMENT_TEAM="$TEAM" CODE_SIGN_STYLE=Automatic "${AUTH[@]}" | tail -20
+          # Sign for the App Store directly (a development profile would need a registered device).
+          # Plan A: automatic signing with the Apple Distribution identity (cloud-managed certificate).
+          # Plan B: unsigned archive, then let -exportArchive sign it with cloud-managed distribution signing.
+          if xcodebuild archive -project "$PROJECT" -scheme App -configuration Release \
+               -destination 'generic/platform=iOS' -archivePath build/FNJEE.xcarchive \
+               DEVELOPMENT_TEAM="$TEAM" CODE_SIGN_STYLE=Automatic CODE_SIGN_IDENTITY="Apple Distribution" \
+               "${AUTH[@]}" > build/archive-dist.log 2>&1; then
+            echo "Archived with Apple Distribution signing"
+          else
+            grep -E "error:|warning: .*sign" build/archive-dist.log | head -20 || true
+            echo "::warning::Distribution-signed archive failed; trying an unsigned archive + cloud signing at export"
+            rm -rf build/FNJEE.xcarchive
+            xcodebuild archive -project "$PROJECT" -scheme App -configuration Release \
+              -destination 'generic/platform=iOS' -archivePath build/FNJEE.xcarchive \
+              DEVELOPMENT_TEAM="$TEAM" CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" \
+              > build/archive-unsigned.log 2>&1 || { tail -30 build/archive-unsigned.log; exit 1; }
+            echo "Archived unsigned"
+          fi
           for DEST in export upload; do
             [ "$DEST" = upload ] && [ "$UPLOAD" != "true" ] && continue
             cat > build/ExportOptions-$DEST.plist <<PLIST
@@ -118,7 +139,9 @@ jobs:
           PLIST
             sed -i '' 's/^          //' build/ExportOptions-$DEST.plist
             xcodebuild -exportArchive -archivePath build/FNJEE.xcarchive \
-              -exportOptionsPlist build/ExportOptions-$DEST.plist -exportPath build/export-$DEST "${AUTH[@]}" | tail -20
+              -exportOptionsPlist build/ExportOptions-$DEST.plist -exportPath build/export-$DEST "${AUTH[@]}" \
+              > build/export-$DEST.log 2>&1 || { grep -E "error|Error" build/export-$DEST.log | head -30; tail -15 build/export-$DEST.log; exit 1; }
+            tail -5 build/export-$DEST.log
           done
           cp build/export-export/*.ipa out/FNJEE.ipa
           rm -f "$KEY_PATH"

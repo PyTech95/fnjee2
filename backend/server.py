@@ -2428,7 +2428,7 @@ async def podcast_script(payload: dict, user: dict = Depends(get_current_user)):
             ("You script 3-minute (about 450-word) audio revision podcasts for Indian JEE/NEET aspirants. "
              "Warm, energetic, spoken-word tone. NO markdown, NO headings, NO bullets. Plain prose that flows when read aloud. "
              "Cover: 1 warm hook, 3 key concepts with simple examples, one common exam mistake, one closing motivation."),
-            f"Subject: {subject}. Chapter: {chapter}. Write the podcast.")
+            f"Subject: {subject}. Chapter: {chapter}. Write the podcast.", fast=True)
         text = re.sub(r"\*+", "", text).strip()
         return {"script": text or fallback, "used_ai": True}
     except Exception as e:
@@ -3630,7 +3630,7 @@ async def generate_coach(attempt: dict, qmap: dict, force: bool = False, lang: s
     payload = _coach_payload(attempt, qmap)
     system_msg = COACH_SYSTEM + (" Write ALL text values in natural Hindi (Devanagari script); keep subject/technical terms and formulae clear." if lang == "hi" else "")
     try:
-        txt = (await ai_complete(system_msg, "Result data JSON:\n" + json.dumps(payload))).strip()
+        txt = (await ai_complete(system_msg, "Result data JSON:\n" + json.dumps(payload), fast=True)).strip()
         start, end = txt.find("{"), txt.rfind("}")
         coach = json.loads(txt[start:end + 1])
     except Exception as e:
@@ -3669,7 +3669,7 @@ async def generate_plan(attempt: dict, qmap: dict, force: bool = False):
         return None
     payload = _coach_payload(attempt, qmap)
     try:
-        txt = (await ai_complete(PLAN_SYSTEM, "Weak-area result data:\n" + json.dumps(payload))).strip()
+        txt = (await ai_complete(PLAN_SYSTEM, "Weak-area result data:\n" + json.dumps(payload), fast=True)).strip()
         s, e = txt.find("{"), txt.rfind("}")
         plan = json.loads(txt[s:e + 1])
     except Exception as ex:
@@ -3730,7 +3730,7 @@ async def ai_explain(question_id: str, save: bool = False, user: dict = Depends(
             raise HTTPException(502, "AI unavailable")
         payload = {k: q.get(k) for k in ("text", "options", "correct", "subject", "chapter", "type")}
         try:
-            txt = (await ai_complete(EXPLAIN_SYSTEM, "Question JSON:\n" + json.dumps(payload))).strip()
+            txt = (await ai_complete(EXPLAIN_SYSTEM, "Question JSON:\n" + json.dumps(payload), fast=True)).strip()
             s, e = txt.find("{"), txt.rfind("}")
             data = json.loads(txt[s:e + 1])
         except Exception as ex:
@@ -3765,10 +3765,10 @@ async def ai_doubt_solve(inp: DoubtIn, user: dict = Depends(require_role('studen
         raise HTTPException(503, "AI tutor is not configured.")
     try:
         prompt = f"Subject: {inp.subject or 'auto-detect'}\n\nStudent's doubt:\n{q}"
-        solution = await ai_complete(DOUBT_SYSTEM, prompt)
+        solution = await ai_complete(DOUBT_SYSTEM, prompt, fast=True)
     except Exception as e:
-        log.exception("doubt-solve fail")
-        raise HTTPException(502, "AI tutor could not answer right now. Please try again.")
+        log.warning(f"doubt-solve fail: {e}")
+        raise HTTPException(502, "AI tutor is busy right now. Please try again in a minute.")
     doc = {"id": new_id(), "user_id": user["id"], "question": q,
            "subject": inp.subject, "solution": solution, "created_at": now_iso()}
     await db.doubts.insert_one(doc)
@@ -4586,7 +4586,7 @@ async def test_ai_settings(user: dict = Depends(require_role('admin'))):
         model = OWN_DEFAULT_MODEL.get(prov, model)
     t0 = _time.time()
     try:
-        txt = (await ai_complete("You are a connectivity probe.", "Reply with exactly: ok", max_tokens=64)).strip()[:60]
+        txt = (await ai_complete("You are a connectivity probe.", "Reply with exactly: ok", max_tokens=1024, fast=True)).strip()[:60]
         return {"ok": True, "provider": prov, "model": model, "mode": "emergent" if cfg["emergent"] else "direct",
                 "latency_ms": int((_time.time() - t0) * 1000), "reply": txt}
     except Exception as e:
