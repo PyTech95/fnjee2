@@ -26,6 +26,20 @@ OWN_DEFAULT_MODEL = {
 }
 
 _TIMEOUT = httpx.Timeout(2400.0, connect=20.0)  # long read: big files can take tens of minutes
+# Interactive calls (AI tutor, explain, coach, key test) must answer before nginx's 60 s limit.
+_FAST_TIMEOUT = httpx.Timeout(25.0, connect=8.0)
+_FAST_DEADLINE = 50.0
+
+# If the chosen Gemini model is busy / out of quota / not available for the key, try these next.
+GEMINI_FALLBACKS = ["gemini-3.6-flash", "gemini-3.5-flash-lite"]
+
+
+class ProviderBusy(RuntimeError):
+    """429 quota / 5xx overload that did not clear after retries."""
+
+
+class ModelUnavailable(RuntimeError):
+    """The model name is not served for this key (404 / not found)."""
 
 
 def _pdf_b64(path: str) -> str:
@@ -33,9 +47,28 @@ def _pdf_b64(path: str) -> str:
         return base64.b64encode(f.read()).decode()
 
 
+def _provider_message(resp: httpx.Response) -> str:
+    try:
+        err = resp.json().get("error") or {}
+        if isinstance(err, dict):
+            return str(err.get("message") or err.get("status") or "")[:300]
+        return str(err)[:300]
+    except Exception:
+        return (resp.text or "")[:300]
+
+
 def _fail(provider: str, resp: httpx.Response):
     body = resp.text or ""
     low = body.lower()
+    msg = _provider_message(resp)
+    if resp.status_code == 429:
+        raise ProviderBusy(
+            f"{provider} quota/rate limit reached for this key (429). If it keeps happening, enable billing "
+            f"for the key's project in Google AI Studio or use another key. Provider said: {msg}")
+    if resp.status_code in (500, 502, 503, 504, 529):
+        raise ProviderBusy(f"{provider} is overloaded right now ({resp.status_code}). Provider said: {msg}")
+    if resp.status_code == 404 or "is not found for api version" in low or "not supported for generatecontent" in low:
+        raise ModelUnavailable(f"{provider} model not available for this key ({resp.status_code}): {msg}")
     # Turn provider auth failures into one clear, actionable message for admins.
     if resp.status_code in (400, 401, 403) and any(
         s in low for s in ("api_key_invalid", "api key not valid", "unauthenticated",
@@ -44,39 +77,41 @@ def _fail(provider: str, resp: httpx.Response):
         raise RuntimeError(
             f"Your {provider} API key is invalid or expired. Open Admin → AI Settings and paste a "
             f"valid key. A Google Gemini key from https://aistudio.google.com/apikey starts with "
-            f"'AIza'. (Provider said: {resp.status_code} {provider} rejected the key.)")
-    raise RuntimeError(f"{provider} API error {resp.status_code}: {body[:300]}")
+            f"'AIza' or 'AQ.'. (Provider said: {resp.status_code} {msg})")
+    raise RuntimeError(f"{provider} API error {resp.status_code}: {msg or body[:300]}")
 
 
 _RETRY_STATUS = {429, 500, 502, 503, 529}
 _BACKOFF = [3, 8, 18, 35, 60]  # seconds; big files/imports run in the background so we can wait
 
 
-async def _post_retry(url: str, headers: dict, body: dict, provider: str) -> httpx.Response:
+async def _post_retry(url: str, headers: dict, body: dict, provider: str, fast: bool = False) -> httpx.Response:
     """POST with exponential backoff on transient overload (503 'high demand', 429 rate-limit).
-    Auth/other 4xx fail fast via _fail()."""
+    Auth/other 4xx fail fast via _fail(). fast=True: one short retry (interactive screens)."""
+    backoff = [2] if fast else _BACKOFF
     last = None
-    for attempt in range(len(_BACKOFF) + 1):
-        async with httpx.AsyncClient(timeout=_TIMEOUT) as c:
-            r = await c.post(url, headers=headers, json=body)
+    for attempt in range(len(backoff) + 1):
+        try:
+            async with httpx.AsyncClient(timeout=_FAST_TIMEOUT if fast else _TIMEOUT) as c:
+                r = await c.post(url, headers=headers, json=body)
+        except httpx.TimeoutException:
+            if fast:
+                raise ProviderBusy(f"{provider} did not answer within {int(_FAST_TIMEOUT.read)} seconds.")
+            raise
         if r.status_code == 200:
             return r
         last = r
-        if r.status_code in _RETRY_STATUS and attempt < len(_BACKOFF):
-            delay = _BACKOFF[attempt]
+        if r.status_code in _RETRY_STATUS and attempt < len(backoff):
+            delay = backoff[attempt]
             log.warning(f"{provider} {r.status_code} (attempt {attempt+1}) — retrying in {delay}s")
             await asyncio.sleep(delay)
             continue
         _fail(provider, r)  # non-transient → clear error
     # exhausted retries on a transient error
-    if last is not None and last.status_code in _RETRY_STATUS:
-        raise RuntimeError(
-            f"{provider} is busy right now ({last.status_code} high demand). We retried several "
-            f"times. Please try this import again in a few minutes.")
     _fail(provider, last)
 
 
-async def _openai(key, model, system, text, files, max_tokens):
+async def _openai(key, model, system, text, files, max_tokens, fast=False):
     content = [{"type": "text", "text": text}]
     for p in files or []:
         content.append({"type": "input_file",
@@ -85,20 +120,44 @@ async def _openai(key, model, system, text, files, max_tokens):
             "messages": [{"role": "system", "content": system},
                          {"role": "user", "content": content}]}
     r = await _post_retry("https://api.openai.com/v1/chat/completions",
-                          {"Authorization": f"Bearer {key}"}, body, "OpenAI")
+                          {"Authorization": f"Bearer {key}"}, body, "OpenAI", fast)
     return r.json()["choices"][0]["message"]["content"]
 
 
-async def _gemini(key, model, system, text, files, max_tokens):
+async def _gemini(key, model, system, text, files, max_tokens, fast=False):
+    """Calls the configured model; if it is busy, out of quota or not served for this key,
+    tries GEMINI_FALLBACKS. The first model's real error is reported if every model fails."""
+    models = [model] + [m for m in GEMINI_FALLBACKS if m != model]
+    first_err = None
+    for m in models:
+        try:
+            out = await _gemini_one(key, m, system, text, files, max_tokens, fast)
+            if m != model:
+                log.warning("Gemini answered with fallback model %s (configured %s: %s)", m, model, first_err)
+            return out
+        except (ProviderBusy, ModelUnavailable) as e:
+            first_err = first_err or e
+            log.warning("Gemini model %s failed: %s", m, e)
+            continue
+    raise first_err
+
+
+async def _gemini_one(key, model, system, text, files, max_tokens, fast=False):
     parts = [{"text": text}]
     for p in files or []:
         parts.append({"inline_data": {"mime_type": "application/pdf", "data": _pdf_b64(p)}})
+    gen = {"maxOutputTokens": max(max_tokens, 1024), "thinkingConfig": {"thinkingLevel": "low"}}
     body = {"system_instruction": {"parts": [{"text": system}]},
             "contents": [{"role": "user", "parts": parts}],
-            "generationConfig": {"maxOutputTokens": max_tokens,
-                                 "thinkingConfig": {"thinkingLevel": "low"}}}
+            "generationConfig": gen}
     url = f"https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent"
-    r = await _post_retry(url, {"x-goog-api-key": key}, body, "Gemini")
+    try:
+        r = await _post_retry(url, {"x-goog-api-key": key}, body, "Gemini", fast)
+    except RuntimeError as e:
+        if "thinking" not in str(e).lower():
+            raise
+        gen.pop("thinkingConfig", None)          # model without thinking levels
+        r = await _post_retry(url, {"x-goog-api-key": key}, body, "Gemini", fast)
     d = r.json()
     cands = d.get("candidates") or []
     if not cands:
@@ -110,14 +169,14 @@ async def _gemini(key, model, system, text, files, max_tokens):
     return text_out
 
 
-async def _anthropic(key, model, system, text, files, max_tokens):
+async def _anthropic(key, model, system, text, files, max_tokens, fast=False):
     blocks = [{"type": "document",
                "source": {"type": "base64", "media_type": "application/pdf", "data": _pdf_b64(p)}}
               for p in files or []]
     blocks.append({"type": "text", "text": text})
     body = {"model": model, "max_tokens": max_tokens, "system": system,
             "messages": [{"role": "user", "content": blocks}]}
-    async with httpx.AsyncClient(timeout=_TIMEOUT) as c:
+    async with httpx.AsyncClient(timeout=_FAST_TIMEOUT if fast else _TIMEOUT) as c:
         r = await c.post("https://api.anthropic.com/v1/messages",
                          headers={"x-api-key": key, "anthropic-version": "2023-06-01"},
                          json=body)
@@ -143,8 +202,18 @@ async def _emergent(key, prov, model, system, text, files, max_tokens):
     return resp if isinstance(resp, str) else str(resp)
 
 
-async def ai_complete(system: str, text: str, file_paths=None, max_tokens: int = 8192) -> str:
-    """One call that works everywhere. Raises RuntimeError on failure."""
+async def ai_complete(system: str, text: str, file_paths=None, max_tokens: int = 8192, fast: bool = False) -> str:
+    """One call that works everywhere. Raises RuntimeError on failure.
+    fast=True for screens a person is waiting on: short retries and a hard deadline under nginx's 60 s."""
+    if fast:
+        try:
+            return await asyncio.wait_for(_ai_complete(system, text, file_paths, max_tokens, True), _FAST_DEADLINE)
+        except asyncio.TimeoutError:
+            raise ProviderBusy(f"The AI provider did not answer within {int(_FAST_DEADLINE)} seconds.")
+    return await _ai_complete(system, text, file_paths, max_tokens, False)
+
+
+async def _ai_complete(system, text, file_paths, max_tokens, fast):
     cfg = resolve_full()
     key = cfg["key"]
     if not key:
@@ -157,9 +226,9 @@ async def ai_complete(system: str, text: str, file_paths=None, max_tokens: int =
     if model in ("gpt-5.4-mini", "gemini-3-flash-preview"):
         model = OWN_DEFAULT_MODEL.get(prov, model)
     if prov == "openai":
-        return await _openai(key, model, system, text, file_paths, max_tokens)
+        return await _openai(key, model, system, text, file_paths, max_tokens, fast)
     if prov == "gemini":
-        return await _gemini(key, model, system, text, file_paths, max_tokens)
+        return await _gemini(key, model, system, text, file_paths, max_tokens, fast)
     if prov == "anthropic":
-        return await _anthropic(key, model, system, text, file_paths, max_tokens)
+        return await _anthropic(key, model, system, text, file_paths, max_tokens, fast)
     raise RuntimeError(f"Unknown AI provider: {prov}")
