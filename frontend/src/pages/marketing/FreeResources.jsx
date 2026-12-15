@@ -4,7 +4,7 @@ import { useSEO } from "@/lib/useSEO";
 import { api } from "@/lib/api";
 import DppGrid from "@/components/site/DppGrid";
 import FormulaChartList from "@/components/site/FormulaChartList";
-import { ScheduleRow } from "./MarketingHome";
+import { ScheduleRow, PageHero } from "@/components/site/shared";
 
 const ORIGIN = "https://fnjee.com";
 
@@ -27,11 +27,10 @@ export default function FreeResources() {
   const startHref = (p) => `/login?next=${encodeURIComponent(`/student/cbt/${p.id}`)}`;
 
   return (
-    <div data-testid="free-page" className="max-w-6xl mx-auto px-4 sm:px-6 py-12 lg:py-16">
-      <h1 className="font-extrabold text-4xl sm:text-5xl">Free for every student</h1>
-      <p className="mt-3 text-lg max-w-2xl">No payment, no card. Make a free account once and use all of this as often as you like.</p>
-
-      <section className="mt-12 grid md:grid-cols-2 gap-5" aria-labelledby="demo-h">
+    <div data-testid="free-page">
+      <PageHero title="Free for every student">No payment, no card. Make a free account once and use all of this as often as you like.</PageHero>
+      <div className="max-w-6xl mx-auto px-4 sm:px-6 py-10 lg:py-12">
+      <section className="grid md:grid-cols-2 gap-5" aria-labelledby="demo-h">
         <h2 id="demo-h" className="sr-only">Demo tests</h2>
         {[
           { exam: "NEET", line: "Physics, Chemistry and Biology. Single-correct questions, +4 / −1 marking." },
@@ -71,6 +70,7 @@ export default function FreeResources() {
         <p className="mt-2 mb-5 max-w-2xl">One sheet per chapter with every formula you need. Open, download or print.</p>
         <FormulaChartList />
       </section>
+      </div>
     </div>
   );
 }

@@ -136,10 +136,10 @@ h1, h2, h3, h4, h5, h6, .font-display {
 }
 .mkt h1, .mkt h2, .mkt h3, .mkt h4, .mkt .font-display, .mkt-display {
   font-family: "Bricolage Grotesque", "Mukta", sans-serif;
-  color: var(--ink);
   letter-spacing: -0.02em;
   font-optical-sizing: auto;
 }
+.mkt h1, .mkt h2, .mkt h3, .mkt h4, .mkt-display { color: var(--ink); }
 .mkt .text-muted-foreground { color: var(--muted); }
 .mkt-mono { font-family: "Mukta", ui-sans-serif, sans-serif; letter-spacing: 0 !important; text-transform: none !important; }
 .mkt-grid { background: none; }
@@ -184,6 +184,76 @@ h1, h2, h3, h4, h5, h6, .font-display {
 
 @media (prefers-reduced-motion: reduce) {
   .mkt-marquee-track { animation: none !important; }
+}
+
+/* ---------- Home page graphics and motion (15 Dec, evening: "like the reference, full of graphics") ---------- */
+.mkt .mkt-dark :is(h1, h2, h3, h4) { color: #fff; }
+.mkt-hero {
+  background:
+    radial-gradient(900px 480px at 88% -10%, rgba(0,179,254,.55), transparent 60%),
+    radial-gradient(700px 420px at -5% 110%, rgba(123,79,208,.45), transparent 60%),
+    linear-gradient(135deg, #0B5BE0 0%, #0054CE 45%, #073C9E 100%);
+}
+.mkt-dots {
+  background-image: radial-gradient(rgba(255,255,255,.22) 1.2px, transparent 1.2px);
+  background-size: 22px 22px;
+  -webkit-mask-image: radial-gradient(ellipse at 50% 40%, #000 30%, transparent 75%);
+          mask-image: radial-gradient(ellipse at 50% 40%, #000 30%, transparent 75%);
+}
+.mkt-glass {
+  background: rgba(255,255,255,.12);
+  border: 1px solid rgba(255,255,255,.28);
+  -webkit-backdrop-filter: blur(8px); backdrop-filter: blur(8px);
+}
+.mkt-yellow { color: #FFD23F; }
+.mkt-eyebrow {
+  display: inline-flex; align-items: center; gap: .45rem;
+  border-radius: 999px; padding: .3rem .85rem; font-size: .9rem; font-weight: 600;
+  background: #E8F0FF; color: #0054CE; border: 1px solid #CFE0FF;
+}
+.mkt-warm { background: linear-gradient(135deg, #FFF8E6 0%, #FFEFC4 100%); border: 1px solid #F6DFA0; }
+.mkt-night {
+  background:
+    radial-gradient(600px 300px at 85% 0%, rgba(0,179,254,.28), transparent 60%),
+    radial-gradient(500px 320px at 0% 100%, rgba(123,79,208,.35), transparent 60%),
+    linear-gradient(135deg, #071A3F 0%, #0A2250 60%, #0B2E6E 100%);
+}
+.mkt-lift { transition: transform .25s ease, box-shadow .25s ease, border-color .25s ease; }
+.mkt-lift:hover { transform: translateY(-6px); box-shadow: 0 26px 50px -30px rgba(10,34,80,.5); border-color: #b8c8e2; }
+.mkt-shadow { box-shadow: 0 30px 60px -36px rgba(10,34,80,.45); }
+
+@keyframes mkt-float { 0%, 100% { transform: translateY(0) rotate(var(--r, 0deg)); } 50% { transform: translateY(-14px) rotate(var(--r, 0deg)); } }
+@keyframes mkt-float-s { 0%, 100% { transform: translateY(0); } 50% { transform: translateY(-8px); } }
+@keyframes mkt-spin { to { transform: rotate(360deg); } }
+@keyframes mkt-swing { 0%, 100% { transform: rotate(18deg); } 50% { transform: rotate(-18deg); } }
+@keyframes mkt-bubble { 0% { transform: translateY(0) scale(.6); opacity: 0; } 20% { opacity: .9; } 100% { transform: translateY(-46px) scale(1.1); opacity: 0; } }
+@keyframes mkt-dash { to { stroke-dashoffset: 0; } }
+@keyframes mkt-ping { 0% { transform: scale(1); opacity: .55; } 100% { transform: scale(1.9); opacity: 0; } }
+@keyframes mkt-blink { 0%, 100% { opacity: 1; } 50% { opacity: .35; } }
+@keyframes mkt-tick { to { transform: rotate(360deg); } }
+@keyframes mkt-grow { from { transform: scaleX(0); } to { transform: scaleX(1); } }
+@keyframes mkt-slide { from { transform: translateX(0); } to { transform: translateX(-50%); } }
+
+.mkt-float { animation: mkt-float var(--d, 7s) ease-in-out var(--delay, 0s) infinite; }
+.mkt-float-s { animation: mkt-float-s var(--d, 5s) ease-in-out var(--delay, 0s) infinite; }
+.mkt-spin { animation: mkt-spin var(--d, 24s) linear infinite; transform-origin: center; transform-box: fill-box; }
+.mkt-swing { animation: mkt-swing 2.6s ease-in-out infinite; transform-origin: top center; transform-box: fill-box; }
+.mkt-bubble { animation: mkt-bubble var(--d, 2.6s) ease-in var(--delay, 0s) infinite; transform-box: fill-box; }
+.mkt-draw { stroke-dasharray: var(--len, 400); stroke-dashoffset: var(--len, 400); animation: mkt-dash 2.4s ease-out .3s forwards; }
+.mkt-draw-loop { stroke-dasharray: var(--len, 400); stroke-dashoffset: var(--len, 400); animation: mkt-dash 3.2s ease-in-out infinite alternate; }
+.mkt-ping::after {
+  content: ""; position: absolute; inset: 0; border-radius: inherit; background: inherit; z-index: -1;
+  animation: mkt-ping 1.9s ease-out infinite;
+}
+.mkt-blink { animation: mkt-blink 1.6s ease-in-out infinite; }
+.mkt-tick { animation: mkt-tick var(--d, 6s) linear infinite; transform-origin: 50% 100%; transform-box: fill-box; }
+.mkt-strip { display: flex; width: max-content; animation: mkt-slide 38s linear infinite; }
+.mkt-strip:hover { animation-play-state: paused; }
+
+@media (prefers-reduced-motion: reduce) {
+  .mkt-float, .mkt-float-s, .mkt-spin, .mkt-swing, .mkt-bubble, .mkt-blink, .mkt-tick, .mkt-strip, .mkt-ping::after { animation: none !important; }
+  .mkt-draw, .mkt-draw-loop { animation: none !important; stroke-dashoffset: 0 !important; }
+  .mkt-lift:hover { transform: none; }
 }
 
 /* Android / iOS app (and installed PWA): full-screen exam pages have their own top bar, keep it clear

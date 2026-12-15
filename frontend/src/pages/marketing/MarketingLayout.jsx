@@ -4,6 +4,7 @@ import { isNativeApp, dashboardFor } from "@/lib/native";
 import { useState, useEffect, useRef } from "react";
 import { Menu, X, ChevronDown, Phone, Mail, MessageCircle } from "lucide-react";
 import { CONTACT, examYear } from "@/lib/site";
+import { AnnouncementBar, FloatingContact } from "@/components/site/shared";
 
 // Meeting 15 Dec: navigation like the reference site, but simpler — two clear parts (Test papers and
 // Teachers), then Courses, Free and Contact. Each menu is a short list of plain links.
@@ -111,6 +112,7 @@ export default function MarketingLayout() {
 
   return (
     <div data-testid="marketing-layout" className="mkt min-h-screen flex flex-col">
+      <AnnouncementBar />
       <header ref={headerRef} className="sticky top-0 z-50 bg-white/95 backdrop-blur border-b border-[var(--line)]">
         <div className="max-w-7xl mx-auto px-4 sm:px-6 h-[68px] flex items-center justify-between gap-4">
           <Link to="/" className="flex items-center shrink-0" data-testid="brand-link" aria-label="FNJEE home">
@@ -216,6 +218,7 @@ export default function MarketingLayout() {
       <main className="flex-1"><Outlet /></main>
 
       <SiteFooter />
+      <FloatingContact />
     </div>
   );
 }

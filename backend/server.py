@@ -3179,7 +3179,7 @@ async def public_stats():
         subjects[s] = await db.questions.count_documents({**base, "subject": s})
     papers = await db.tests.count_documents(_public_papers_query())
     out = {"questions": await db.questions.count_documents(base), "by_subject": subjects, "papers": papers,
-           "teachers": await db.users.count_documents({"role": "teacher", "faculty.show": True}),
+           "teachers": len(await _faculty_docs(only_shown=True)),
            "year_1": exam_year(1), "year_2": exam_year(2)}
     _stats_cache["v"] = (db, _time.time(), out)
     return out
@@ -3202,6 +3202,9 @@ class FacultyProfileIn(BaseModel):
     bio: Optional[str] = None
     achievements: Optional[List[str]] = None
     photo: Optional[str] = None             # new picture as a data URL, the existing /api/media/ link, or "" to remove
+    website: Optional[str] = None           # the teacher's own site, e.g. https://physicsteach.com
+    teaching_since: Optional[int] = None    # year; "years of teaching" is then worked out from today
+    location: Optional[str] = None
     show_on_site: Optional[bool] = None     # admin only
     order: Optional[int] = None             # admin only: position on the Teachers page
 
@@ -3210,28 +3213,92 @@ def _slugify(s: str) -> str:
     return re.sub(r"[^a-z0-9]+", "-", (s or "").lower()).strip("-")[:48] or "teacher"
 
 
+# Teachers shown on the website who don't (yet) have a login: seeded once into db.site_teachers from
+# their own websites (meeting 15 Dec, evening), then edited by the admin like any other profile.
+SITE_TEACHERS = [
+    {"id": "site-sr-sir", "name": "SR Sir (S. Ranjan)", "faculty": {
+        "show": True, "order": 1, "slug": "sr-sir",
+        "display_name": "SR Sir (S. Ranjan)", "headline": "Physics for IIT-JEE, NEET and Classes 9 to 12",
+        "subjects": ["Physics"], "exams": ["JEE Main", "JEE Advanced", "NEET", "Olympiad", "Board"],
+        "classes": ["Class 9", "Class 10", "Class 11", "Class 12", "Dropper"],
+        "qualification": "IIT (ISM) Dhanbad, 2006", "teaching_since": 2007,
+        "location": "Patna · live online across India", "website": "https://physicsteach.com", "photo": "",
+        "bio": "SR Sir is the name students use for S. Ranjan. He graduated from IIT (ISM) Dhanbad in 2006 and has "
+               "taught physics since 2007 — at IIT-JEE coaching institutes in Patna and Delhi, and now live online for "
+               "students across India.\n\nEvery class runs in the same order: the concept first, then numericals worked "
+               "step by step on the board, then the student's own practice and doubts.",
+        "achievements": ["Teaching physics since 2007", "Has taught at IIT-JEE coaching institutes in Patna and Delhi",
+                         "300+ students guided to IIT-JEE and NEET selections"]}},
+    {"id": "site-satyakam-sir", "name": "Satyakam Sir", "faculty": {
+        "show": True, "order": 2, "slug": "satyakam-sir",
+        "display_name": "Satyakam Sir", "headline": "Chemistry for NEET, JEE Main and JEE Advanced",
+        "subjects": ["Chemistry"], "exams": ["NEET", "JEE Main", "JEE Advanced", "BITSAT", "Board"],
+        "classes": ["Class 9", "Class 10", "Class 11", "Class 12"],
+        "qualification": "M.Sc. (Gold Medal)", "teaching_since": 2007,
+        "location": "New Delhi · online classes", "website": "https://chemistrylearning.in",
+        "photo": "https://chemistrylearning.in/image/Satyakam-sir.png",
+        "bio": "Satyakam Sir has taught chemistry since 2007, including at FIITJEE and other IIT-JEE coaching "
+               "institutes, and founded Chemistry Learning.\n\nHe teaches Organic, Inorganic and Physical Chemistry "
+               "for NEET and JEE with problem-solving first: every concept is followed by graded problems, regular "
+               "tests and one-to-one mentoring.",
+        "achievements": ["Teaching chemistry since 2007", "M.Sc. gold medallist",
+                         "Has taught at FIITJEE and other IIT-JEE coaching institutes"]}},
+]
+_site_teachers_checked = None
+
+
+async def _ensure_site_teachers():
+    """Add the seeded website teachers once. $setOnInsert: the admin's later edits are never overwritten."""
+    global _site_teachers_checked
+    if _site_teachers_checked is db:
+        return
+    for t in SITE_TEACHERS:
+        await db.site_teachers.update_one({"id": t["id"]}, {"$setOnInsert": {**t, "created_at": now_iso()}}, upsert=True)
+    _site_teachers_checked = db
+    _stats_cache.pop("v", None)
+
+
+async def _faculty_docs(only_shown: bool) -> list:
+    """Every teacher profile: login accounts (db.users) and website-only teachers (db.site_teachers)."""
+    await _ensure_site_teachers()
+    q = {"faculty.show": True} if only_shown else {}
+    users = await db.users.find({"role": "teacher", **q}, {"_id": 0, "password": 0}).to_list(1000)
+    site = await db.site_teachers.find(q, {"_id": 0}).to_list(200)
+    return users + [{**t, "site_only": True} for t in site]
+
+
 def _faculty_public(u: dict) -> dict:
     f = u.get("faculty") or {}
     name = f.get("display_name") or u.get("name") or "Teacher"
+    since = f.get("teaching_since")
+    years = max(0, datetime.now(IST).year - since) if isinstance(since, int) and since > 1950 else f.get("experience_years")
     return {"id": u["id"], "slug": f.get("slug") or f"{_slugify(name)}-{u['id'][:6]}", "name": name,
             "headline": f.get("headline") or "", "subjects": f.get("subjects") or [], "exams": f.get("exams") or [],
             "classes": f.get("classes") or [], "qualification": f.get("qualification") or "",
-            "experience_years": f.get("experience_years"), "bio": f.get("bio") or "",
+            "experience_years": years, "teaching_since": since if isinstance(since, int) else None,
+            "location": f.get("location") or "", "website": f.get("website") or "", "bio": f.get("bio") or "",
             "achievements": f.get("achievements") or [], "photo": f.get("photo") or ""}
 
 
 def _faculty_admin(u: dict) -> dict:
     f = u.get("faculty") or {}
     return {**_faculty_public(u), "email": u.get("email"), "account_name": u.get("name"),
+            "has_login": not u.get("site_only"), "experience_years_set": f.get("experience_years"),
             "show_on_site": bool(f.get("show")), "order": f.get("order", 100), "updated_at": f.get("updated_at")}
 
 
 async def _save_faculty(u: dict, inp: FacultyProfileIn, admin: bool) -> dict:
     f = dict(u.get("faculty") or {})
     data = inp.model_dump(exclude_unset=True)
-    for k in ("display_name", "headline", "qualification", "bio"):
+    for k in ("display_name", "headline", "qualification", "bio", "location"):
         if k in data and data[k] is not None:
             f[k] = str(data[k]).strip()[:4000 if k == "bio" else 160]
+    if "website" in data and data["website"] is not None:
+        w = str(data["website"]).strip()[:200]
+        f["website"] = w if re.match(r"^https://[A-Za-z0-9.-]+\.[A-Za-z]{2,}(/[^\s\"<>]*)?$", w) else ""
+    if "teaching_since" in data:
+        y = data["teaching_since"]
+        f["teaching_since"] = int(y) if isinstance(y, int) and 1950 < y <= datetime.now(IST).year else None
     for k in ("subjects", "exams", "classes", "achievements"):
         if k in data and data[k] is not None:
             f[k] = [str(x).strip()[:160] for x in data[k] if str(x).strip()][:12]
@@ -3254,23 +3321,27 @@ async def _save_faculty(u: dict, inp: FacultyProfileIn, admin: bool) -> dict:
             f["show"] = bool(data["show_on_site"])
         if data.get("order") is not None:
             f["order"] = int(data["order"])
-    f["slug"] = f"{_slugify(f.get('display_name') or u.get('name'))}-{u['id'][:6]}"
+    if u.get("site_only"):
+        f["slug"] = f.get("slug") or _slugify(f.get("display_name") or u.get("name"))   # keeps its short link
+    else:
+        f["slug"] = f"{_slugify(f.get('display_name') or u.get('name'))}-{u['id'][:6]}"
     f["updated_at"] = now_iso()
-    await db.users.update_one({"id": u["id"]}, {"$set": {"faculty": f}})
+    coll = db.site_teachers if u.get("site_only") else db.users
+    await coll.update_one({"id": u["id"]}, {"$set": {"faculty": f}})
     _stats_cache.pop("v", None)
     return {**u, "faculty": f}
 
 
 @api.get("/public/faculty")
 async def public_faculty():
-    docs = await db.users.find({"role": "teacher", "faculty.show": True}, {"_id": 0, "password": 0}).to_list(500)
+    docs = await _faculty_docs(only_shown=True)
     docs.sort(key=lambda u: ((u.get("faculty") or {}).get("order", 100), _faculty_public(u)["name"].lower()))
     return [_faculty_public(u) for u in docs]
 
 
 @api.get("/public/faculty/{slug}")
 async def public_faculty_one(slug: str):
-    docs = await db.users.find({"role": "teacher", "faculty.show": True}, {"_id": 0, "password": 0}).to_list(500)
+    docs = await _faculty_docs(only_shown=True)
     for u in docs:
         p = _faculty_public(u)
         if slug in (p["slug"], u["id"]):
@@ -3292,18 +3363,65 @@ async def update_my_faculty_profile(inp: FacultyProfileIn, user: dict = Depends(
 
 @api.get("/admin/faculty")
 async def admin_faculty(user: dict = Depends(require_role('admin'))):
-    docs = await db.users.find({"role": "teacher"}, {"_id": 0, "password": 0}).to_list(1000)
-    out = [_faculty_admin(u) for u in docs]
+    out = [_faculty_admin(u) for u in await _faculty_docs(only_shown=False)]
     out.sort(key=lambda x: (not x["show_on_site"], x["order"], x["name"].lower()))
     return out
 
 
 @api.put("/admin/faculty/{uid}")
 async def admin_update_faculty(uid: str, inp: FacultyProfileIn, user: dict = Depends(require_role('admin'))):
+    await _ensure_site_teachers()
     u = await db.users.find_one({"id": uid, "role": "teacher"}, {"_id": 0, "password": 0})
+    if not u:
+        t = await db.site_teachers.find_one({"id": uid}, {"_id": 0})
+        u = {**t, "site_only": True} if t else None
     if not u:
         raise HTTPException(404, "Teacher not found")
     return _faculty_admin(await _save_faculty(u, inp, admin=True))
+
+
+# ---- "Request a call back" from the website ----
+class CallbackIn(BaseModel):
+    name: str
+    phone: str
+    student_class: Optional[str] = ""
+    exam: Optional[str] = ""
+    message: Optional[str] = ""
+
+
+@api.post("/public/callback")
+async def request_callback(inp: CallbackIn, request: Request):
+    await rate_limit(f"callback:{client_ip(request)}", limit=5, window_seconds=600)
+    name = re.sub(r"\s+", " ", inp.name or "").strip()[:80]
+    digits = re.sub(r"\D", "", inp.phone or "")
+    if digits.startswith("91") and len(digits) == 12:
+        digits = digits[2:]
+    digits = digits.lstrip("0")
+    if len(name) < 2:
+        raise HTTPException(400, "Please enter your name")
+    if not re.fullmatch(r"[6-9]\d{9}", digits):
+        raise HTTPException(400, "Please enter a 10-digit mobile number")
+    doc = {"id": new_id(), "name": name, "phone": digits, "student_class": (inp.student_class or "").strip()[:30],
+           "exam": (inp.exam or "").strip()[:30], "message": (inp.message or "").strip()[:500],
+           "status": "new", "source": "website", "created_at": now_iso()}
+    await db.callbacks.insert_one(doc)
+    return {"ok": True}
+
+
+@api.get("/admin/callbacks")
+async def list_callbacks(user: dict = Depends(require_role('admin'))):
+    return await db.callbacks.find({}, {"_id": 0}).sort("created_at", -1).limit(500).to_list(500)
+
+
+@api.put("/admin/callbacks/{cid}")
+async def update_callback(cid: str, payload: dict, user: dict = Depends(require_role('admin'))):
+    status = payload.get("status")
+    if status not in ("new", "called", "closed"):
+        raise HTTPException(400, "status must be new, called or closed")
+    r = await db.callbacks.update_one({"id": cid}, {"$set": {"status": status, "updated_at": now_iso()}})
+    if not r.matched_count:
+        raise HTTPException(404, "Not found")
+    return {"ok": True}
 
 
 # ---- Formula charts (free for everyone) ----
