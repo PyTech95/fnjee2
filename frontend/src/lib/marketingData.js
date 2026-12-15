@@ -87,33 +87,6 @@ export const EXAM_PAGES = {
     ],
     cta: "Explore Olympiad tests",
   },
-  "govt-exams": {
-    slug: "govt-exams",
-    name: "Govt & Other Exams",
-    short: "Govt Exams",
-    tagline: "SSC, Banking, Railways, State-PSC — one CBT platform.",
-    heroHeadline: "Govt Job Exam Online Test Series",
-    heroSub: "SSC CGL/CHSL, Banking (IBPS/SBI), Railways, State PSC — get real-CBT experience with sectional & full mocks.",
-    hook: "For graduates prepping for competitive govt sector recruitment.",
-    subjects: ["Quant Aptitude", "Reasoning", "English", "General Awareness"],
-    stats: [
-      { label: "Exams covered", value: "40+" },
-      { label: "Question bank", value: "2,00,000+" },
-      { label: "PYQs", value: "10 years" },
-      { label: "Sectional tests", value: "Unlimited" },
-    ],
-    features: [
-      { title: "SSC/IBPS/RRB layouts", body: "Each mock rendered in the exact interface used by the respective conducting body." },
-      { title: "Sectional timing", body: "Practice with sectional time limits so you never over-invest on one section on the real day." },
-      { title: "General Awareness updates", body: "Current affairs refreshed weekly — never walk in with stale GK." },
-      { title: "Speed-vs-accuracy report", body: "See exactly which section is stealing your marks and drill it in isolation." },
-    ],
-    faqs: [
-      { q: "Do you cover state PSCs?", a: "Yes — BPSC, UPPSC, MPPSC, HPSC and more state exams, with regional-language options rolling out." },
-      { q: "Are your PYQs current?", a: "Yes — we ship the latest year's PYQ within 30 days of any major exam." },
-    ],
-    cta: "Explore Govt exam tests",
-  },
 };
 
 export const CITIES = [

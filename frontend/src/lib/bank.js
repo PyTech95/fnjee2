@@ -29,6 +29,7 @@ export const VALUE_LABELS = {
   issue: {
     "no-answer": "No answer", "picture-missing": "Picture missing", "ai-unsure": "AI unsure",
     "ai-answered": "AI answer — check", "options-missing": "Options missing", "answer-review": "Answer needs review",
+    "ai-mismatch": "AI: answer key may be wrong", "text-error": "AI: question looks broken",
   },
 };
 export const SORTS = [

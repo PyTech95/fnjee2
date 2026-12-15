@@ -1,11 +1,18 @@
-import { useState } from "react";
-import { useNavigate, Link } from "react-router-dom";
+import { useEffect, useState } from "react";
+import { useNavigate, Link, useSearchParams } from "react-router-dom";
+import { api } from "@/lib/api";
+import { examYear } from "@/lib/site";
 import { motion } from "framer-motion";
 import { useAuth } from "@/contexts/AuthContext";
 import { User, Lock, Loader2, Keyboard } from "lucide-react";
 import { toast } from "sonner";
 
-const DEMO_TEST_ID = "demo-cbt-jee-advanced";
+// One free demo test per exam (meeting 15 Dec): /demo?exam=NEET or /demo?exam=JEE.
+const DEMO_IDS = { JEE: "demo-cbt-jee-advanced", NEET: "demo-cbt-neet" };
+const BANNER = {
+  JEE: { badge: "JEE", line: "Joint Entrance Examination (Advanced)" },
+  NEET: { badge: "NEET", line: "National Eligibility cum Entrance Test (UG)" },
+};
 const DEMO_EMAIL = "student1@examnest.io";
 const DEMO_PASSWORD = "Student@123";
 
@@ -15,6 +22,18 @@ export default function DemoExam() {
   const [email, setEmail] = useState(DEMO_EMAIL);
   const [password, setPassword] = useState(DEMO_PASSWORD);
   const [busy, setBusy] = useState(false);
+  const [params] = useSearchParams();
+  const wanted = (params.get("exam") || "").toUpperCase() === "NEET" ? "NEET" : "JEE";
+  const [exam, setExam] = useState(wanted);
+  // fall back to the JEE demo if the NEET one isn't ready on this server
+  useEffect(() => {
+    setExam(wanted);
+    if (wanted !== "NEET") return;
+    api.get("/public/demo-tests").then((r) => {
+      if (!(r.data || []).some((t) => t.id === DEMO_IDS.NEET)) setExam("JEE");
+    }).catch(() => {});
+  }, [wanted]);
+  const other = exam === "NEET" ? "JEE" : "NEET";
 
   const signIn = async (e) => {
     e?.preventDefault();
@@ -22,7 +41,7 @@ export default function DemoExam() {
     setBusy(true);
     try {
       await login({ email: email.trim(), password, role: "student" });
-      nav(`/student/cbt/${DEMO_TEST_ID}`);
+      nav(`/student/cbt/${DEMO_IDS[exam]}`);
     } catch (err) {
       toast.error(err?.response?.data?.detail || "Login failed. Use the pre-filled demo candidate.");
       setBusy(false);
@@ -35,11 +54,11 @@ export default function DemoExam() {
       <div className="w-full border-b border-slate-300">
         <div className="flex items-stretch">
           <div className="flex items-center gap-4 px-4 sm:px-6 py-3 bg-gradient-to-r from-[#0b2e59] to-[#17457e] text-white flex-1">
-            <div className="h-14 w-14 rounded-md bg-white/15 grid place-items-center font-display font-extrabold text-xl tracking-tight shrink-0">
-              JEE
+            <div className="h-14 w-14 rounded-md bg-white/15 grid place-items-center font-display font-extrabold text-lg tracking-tight shrink-0">
+              {BANNER[exam].badge}
             </div>
             <div className="min-w-0">
-              <div className="text-[11px] uppercase tracking-[0.25em] text-blue-200">Joint Entrance Examination (Advanced) 2026</div>
+              <div className="text-[11px] uppercase tracking-[0.25em] text-blue-200" data-testid="demo-exam-line">{BANNER[exam].line} {examYear(1)}</div>
               <div className="font-display font-bold text-lg sm:text-2xl leading-tight">FNJEE Computer Based Test — Demo</div>
             </div>
           </div>
@@ -84,8 +103,9 @@ export default function DemoExam() {
             <div className="rounded-lg bg-blue-50 border border-blue-100 px-3 py-2 text-xs text-slate-600">
               Demo candidate is pre-filled for you — just press <b>Sign In</b> to experience the full CBT interface.
             </div>
-            <div className="text-center">
-              <Link to="/" className="text-xs text-slate-400 hover:text-slate-600">← Back to FNJEE.com</Link>
+            <div className="flex items-center justify-between text-xs">
+              <Link to="/" className="text-slate-500 hover:text-slate-700">Back to FNJEE.com</Link>
+              <Link to={`/demo?exam=${other}`} className="font-semibold text-[#1673c0] hover:underline" data-testid="demo-switch-exam">Take the {other} demo instead</Link>
             </div>
           </form>
         </motion.div>

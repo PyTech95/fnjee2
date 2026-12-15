@@ -21,6 +21,7 @@ import BankFilters from "@/components/bank/BankFilters";
 import TaxonomyTree from "@/components/bank/TaxonomyTree";
 import MappingTools from "@/components/bank/MappingTools";
 import QuestionEditDialog from "@/components/bank/QuestionEditDialog";
+import AiSuggestionNote from "@/components/bank/AiSuggestionNote";
 import AiFixPanel from "@/components/admin/AiFixPanel";
 import {
   EMPTY_FILTERS, SUBJECTS, NOT_SET, STATUS_STYLE, toParams, useQuestionPage, useTaxonomy, useFacets, classLabel,
@@ -292,6 +293,7 @@ export default function QuestionBank() {
                           <QuestionImage src={r.explanation_image_url} testId={`bank-solution-${r.id}`} alt="Source solution illustration" />
                         </div>
                       </details>
+                      <AiSuggestionNote q={r} onChanged={replaceRow} />
                     </TableCell>
                     <TableCell><Badge variant="secondary" className="rounded-full whitespace-nowrap">{r.subject}</Badge></TableCell>
                     <TableCell className="text-sm whitespace-nowrap">{tagCell(r.student_class, classLabel)}</TableCell>

@@ -15,6 +15,7 @@ import NumberedPager from "@/components/bank/NumberedPager";
 import BankFilters from "@/components/bank/BankFilters";
 import { EMPTY_FILTERS, NOT_SET, STATUS_STYLE, useQuestionPage, useTaxonomy, classLabel } from "@/lib/bank";
 import MathText from "@/components/MathText";
+import PaperSettings, { paperSettingsFrom, paperSettingsBody } from "@/components/admin/PaperSettings";
 
 export default function TestBuilder() {
   const [t, setT] = useState({
@@ -24,6 +25,7 @@ export default function TestBuilder() {
     proctor_cutoff: 0, proctor_action: "flag",
     question_ids: [], sections: [],
   });
+  const [paper, setPaper] = useState(paperSettingsFrom());
   const [filters, setFilters] = useState({ ...EMPTY_FILTERS });
   const { tax } = useTaxonomy();
   const pg = useQuestionPage(filters, 30);
@@ -59,8 +61,10 @@ export default function TestBuilder() {
   const save = async () => {
     if (!t.title) return toast.error("Title required");
     if (!t.question_ids.length) return toast.error("Add at least one question");
+    if (paper.starts_local && paper.ends_local && new Date(paper.ends_local) <= new Date(paper.starts_local))
+      return toast.error("The closing time must be after the opening time");
     try {
-      const test = await testsApi.create(t);
+      const test = await testsApi.create({ ...t, ...paperSettingsBody(paper) });
       toast.success(`Test "${test.title}" created`);
       nav("/admin/tests");
     } catch { toast.error("Save failed"); }
@@ -90,6 +94,7 @@ export default function TestBuilder() {
               </Select>
             </div>
           </div>
+          <PaperSettings value={paper} onChange={setPaper} testIdPrefix="test-paper" />
           <div><Label>Description</Label><Textarea rows={2} value={t.description} onChange={(e) => upd("description", e.target.value)} /></div>
           <div className="grid md:grid-cols-3 gap-4">
             <div><Label>Duration (min)</Label><Input data-testid="test-duration" type="number" value={t.duration_minutes} onChange={(e) => upd("duration_minutes", parseInt(e.target.value || 0))} /></div>

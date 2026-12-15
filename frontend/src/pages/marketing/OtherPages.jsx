@@ -4,6 +4,7 @@ import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Accordion, AccordionItem, AccordionTrigger, AccordionContent } from "@/components/ui/accordion";
 import { useSEO } from "@/lib/useSEO";
+import { CONTACT, examYear } from "@/lib/site";
 import { TESTIMONIALS } from "@/lib/marketingData";
 import { CheckCircle2, Clock, BarChart3, Brain, BookOpen, Zap, Shield, Award, Sparkles } from "lucide-react";
 
@@ -22,7 +23,7 @@ export function Features() {
     { icon: BarChart3, title: "Deep Analytics & Rank Prediction", body: "Chapter-wise accuracy, speed-vs-accuracy quadrant, subject strength map, weekly improvement trend, and predicted All India Rank after every mock." },
     { icon: Brain, title: "AI-Powered Recommendations", body: "Our AI watches your attempts, spots your 3 weakest concepts, and generates a 15-min targeted drill. Personalised study plans that actually adapt." },
     { icon: BookOpen, title: "Massive Question Bank", body: "5 lakh+ curated questions with solutions — NCERT-tagged NEET MCQs, JEE PYQs, chapter-wise & topic-wise, single-correct / multi-correct / integer / assertion-reason." },
-    { icon: Award, title: "Multi-Exam Coverage", body: "JEE Main / Advanced, NEET UG, Olympiads (NSO, IMO, NSTSE, NTSE), Govt exams (SSC CGL/CHSL, IBPS, SBI, RRB) — one CBT platform." },
+    { icon: Award, title: "Multi-Exam Coverage", body: "JEE Main / Advanced, NEET UG, Olympiads (NSO, IMO, NSTSE, NTSE), Class 9–10 Pre-Foundation and Board subjective papers — one CBT platform." },
     { icon: Shield, title: "Reattempts & solutions library", body: "Retake any mock unlimited times. Watch step-by-step solutions. Bookmark for last-week revision." },
     { icon: Sparkles, title: "Mobile & PWA-friendly", body: "Works fully in your mobile browser. Installable as a Progressive Web App — no Play Store or App Store required." },
   ];
@@ -95,9 +96,9 @@ export function Pricing() {
   });
   const plans = [
     { name: "Free", price: "₹0", period: "forever", cta: "Start free", features: ["Unlimited CBT mocks", "Basic analytics", "5,000+ practice questions", "Rank estimate on full mocks"], featured: false },
-    { name: "Starter", price: "₹399", period: "/ course", cta: "Start at ₹399", features: ["Masterclass in Biology", "NCERT-line coverage", "3-day full refund", "Web + mobile app"], featured: false },
-    { name: "Serious", price: "₹799", period: "/ course", cta: "Get serious", features: ["Target Batch — NEET or JEE 2027", "AI weak-topic drills", "Chapter-wise + PYQs", "Full analytics + heatmap", "Reattempts unlocked"], featured: true },
-    { name: "Combo", price: "₹1,499", period: "/ 2 years", cta: "Combo it", features: ["2-year batch — NEET or JEE 2028", "All features unlocked", "1-on-1 monthly mentor call", "Priority support"], featured: false },
+    { name: "Starter", price: "₹399", period: "/ course", cta: "Start at ₹399", features: ["Masterclass in Biology, Physics or Chemistry", "NCERT-line coverage", "3-day full refund", "Web + mobile app"], featured: false },
+    { name: "Serious", price: "₹799", period: "/ course", cta: "Get serious", features: [`Target Batch — NEET or JEE ${examYear(1)}`, "AI weak-topic drills", "Chapter-wise + PYQs", "Full analytics + heatmap", "Reattempts unlocked"], featured: true },
+    { name: "Combo", price: "₹1,499", period: "/ 2 years", cta: "Combo it", features: [`2-year batch — NEET or JEE ${examYear(2)}`, "All features unlocked", "1-on-1 monthly mentor call", "Priority support"], featured: false },
   ];
   return (
     <div data-testid="pricing-page" className="max-w-6xl mx-auto px-6 py-16 lg:py-20">
@@ -211,40 +212,39 @@ export function FAQ() {
 /* ---------------- CONTACT ---------------- */
 export function Contact() {
   useSEO({
-    title: "Contact — Get in touch with FNJEE.com",
-    description: "Get support, ask about institute licences, or partner with us. Email, WhatsApp, and phone details for the FNJEE.com team.",
+    title: "Contact FNJEE.com — Phone, WhatsApp and Email",
+    description: `Call or WhatsApp ${CONTACT.phone} or email ${CONTACT.email} for help with test papers, courses, teachers and your account.`,
     canonical: `${ORIGIN}/contact`,
   });
+  const rows = [
+    { label: "Phone", value: CONTACT.phone, href: CONTACT.phoneHref, note: "Monday to Saturday, 9 am to 8 pm" },
+    { label: "WhatsApp", value: CONTACT.phone, href: CONTACT.whatsappHref, note: "Send a message any time; we reply in working hours", external: true },
+    { label: "Email", value: CONTACT.email, href: CONTACT.emailHref, note: "For account, payment and partnership questions" },
+  ];
   return (
-    <div data-testid="contact-page" className="max-w-4xl mx-auto px-6 py-16 lg:py-20">
-      <div className="text-xs font-bold uppercase tracking-[0.2em] text-primary">Contact</div>
-      <h1 className="font-display font-bold text-4xl sm:text-5xl tracking-tight mt-2">We reply, usually within a day.</h1>
-      <p className="text-muted-foreground mt-4 max-w-xl">Support, institute licences, or just questions about your rank plan — reach out.</p>
-      <div className="grid md:grid-cols-3 gap-4 mt-10">
-        <Card className="en-card p-6">
-          <div className="text-xs uppercase tracking-widest text-muted-foreground">Email</div>
-          <div className="font-display font-semibold text-lg mt-1">hello@mocktestclub.in</div>
-          <p className="text-sm text-muted-foreground mt-2">Best for detailed questions, bugs, partnerships.</p>
-        </Card>
-        <Card className="en-card p-6">
-          <div className="text-xs uppercase tracking-widest text-muted-foreground">WhatsApp</div>
-          <div className="font-display font-semibold text-lg mt-1">+91 90000 00000</div>
-          <p className="text-sm text-muted-foreground mt-2">Mon–Sat, 9 AM – 8 PM IST for support queries.</p>
-        </Card>
-        <Card className="en-card p-6">
-          <div className="text-xs uppercase tracking-widest text-muted-foreground">Institute licences</div>
-          <div className="font-display font-semibold text-lg mt-1">sales@mocktestclub.in</div>
-          <p className="text-sm text-muted-foreground mt-2">Bulk plans for coaching institutes and schools.</p>
-        </Card>
-      </div>
-      <Card className="en-card p-6 mt-6">
-        <h3 className="font-display font-semibold text-lg">Quick help</h3>
-        <ul className="mt-3 space-y-2 text-sm text-muted-foreground">
-          <li>· Forgot password? Log in and click "Forgot" (feature coming soon — email us for now).</li>
-          <li>· Payment failed? Try again from Pricing, or WhatsApp us.</li>
-          <li>· Refund request? Email hello@mocktestclub.in within 7 days of purchase.</li>
+    <div data-testid="contact-page" className="max-w-4xl mx-auto px-4 sm:px-6 py-12 lg:py-16">
+      <h1 className="font-extrabold text-4xl sm:text-5xl">Contact us</h1>
+      <p className="mt-3 text-lg max-w-xl">Questions about a test paper, a course, a teacher or your account — we usually reply within a day.</p>
+      <ul className="mt-10 divide-y divide-[var(--line)] border-y border-[var(--line)]" data-testid="contact-list">
+        {rows.map((r) => (
+          <li key={r.label} className="py-5 grid sm:grid-cols-[160px_1fr] gap-1 sm:gap-6 items-baseline">
+            <div className="font-semibold text-[var(--muted)]">{r.label}</div>
+            <div>
+              <a href={r.href} {...(r.external ? { target: "_blank", rel: "noopener noreferrer" } : {})}
+                className="font-display font-bold text-2xl text-[var(--ink)] hover:text-[var(--blue)]">{r.value}</a>
+              <div className="text-[15px] text-[var(--muted)]">{r.note}</div>
+            </div>
+          </li>
+        ))}
+      </ul>
+      <div className="mt-10">
+        <h2 className="font-bold text-2xl">Quick help</h2>
+        <ul className="mt-3 space-y-2 list-disc pl-5">
+          <li>Forgot your password? Email us from your registered email address and we will reset it.</li>
+          <li>A paper didn't open at its time? Refresh the page; papers open at the time shown in Indian time.</li>
+          <li>Refund request? Email {CONTACT.email} with your registered email and the course name.</li>
         </ul>
-      </Card>
+      </div>
     </div>
   );
 }

@@ -2,6 +2,9 @@
 <urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">
   <url><loc>https://fnjee.com/</loc><changefreq>daily</changefreq><priority>1.0</priority></url>
   <url><loc>https://fnjee.com/courses</loc><changefreq>weekly</changefreq><priority>0.9</priority></url>
+  <url><loc>https://fnjee.com/test-papers</loc><changefreq>daily</changefreq><priority>0.9</priority></url>
+  <url><loc>https://fnjee.com/teachers</loc><changefreq>weekly</changefreq><priority>0.8</priority></url>
+  <url><loc>https://fnjee.com/free</loc><changefreq>weekly</changefreq><priority>0.8</priority></url>
   <url><loc>https://fnjee.com/neet</loc><changefreq>weekly</changefreq><priority>0.9</priority></url>
   <url><loc>https://fnjee.com/jee</loc><changefreq>weekly</changefreq><priority>0.9</priority></url>
   <url><loc>https://fnjee.com/olympiads</loc><changefreq>weekly</changefreq><priority>0.7</priority></url>

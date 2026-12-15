@@ -1,5 +1,5 @@
 import AppShell from "@/pages/AppShell";
-import { LayoutDashboard, BookOpen, FilePlus2, BarChart3, Video } from "lucide-react";
+import { LayoutDashboard, BookOpen, FilePlus2, BarChart3, Video, UserRound, Sigma } from "lucide-react";
 
 const NAV = [
   { to: "/teacher", label: "Dashboard", icon: LayoutDashboard, end: true },
@@ -7,6 +7,8 @@ const NAV = [
   { to: "/teacher/papers", label: "My Papers", icon: FilePlus2 },
   { to: "/teacher/live-classes", label: "Live Classes", icon: Video },
   { to: "/teacher/results", label: "Results", icon: BarChart3 },
+  { to: "/teacher/formula-charts", label: "Formula Charts", icon: Sigma },
+  { to: "/teacher/profile", label: "My Profile", icon: UserRound },
 ];
 
 export default function TeacherLayout() {

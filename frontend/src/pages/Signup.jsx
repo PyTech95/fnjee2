@@ -11,7 +11,7 @@ import { Eye, EyeOff } from "lucide-react";
 import { toast } from "sonner";
 import { dashboardFor } from "@/lib/native";
 
-const EXAMS = ["JEE", "NEET", "JEE + NEET", "Olympiad", "Board exams", "Other"];
+const EXAMS = ["JEE", "NEET", "JEE + NEET", "Class 9–10", "Board exams", "Olympiad", "Other"];
 
 // Admin and teacher accounts are created by the institute, never by public sign-up.
 export default function Signup() {
@@ -22,6 +22,9 @@ export default function Signup() {
   const { signup, user, loading } = useAuth();
   const nav = useNavigate();
   const upd = (k, v) => setForm((f) => ({ ...f, [k]: v }));
+  // ?next=/student/dpp… (e.g. from the website's free DPP grid) — only same-site paths
+  const nextRaw = new URLSearchParams(window.location.search).get("next") || "";
+  const next = nextRaw.startsWith("/") && !nextRaw.startsWith("//") ? nextRaw : "";
 
   // ?ref=CODE from an invite link fills the referral code; ?exam=JEE (home page "Enroll for …") picks the exam
   useEffect(() => {
@@ -31,7 +34,7 @@ export default function Signup() {
     const exam = qs.get("exam");
     if (exam && EXAMS.includes(exam)) upd("exam_target", exam);
   }, []);
-  useEffect(() => { if (!loading && user) nav(dashboardFor(user.role), { replace: true }); /* eslint-disable-next-line */ }, [loading, user]);
+  useEffect(() => { if (!loading && user) nav(next && user.role === "student" ? next : dashboardFor(user.role), { replace: true }); /* eslint-disable-next-line */ }, [loading, user]);
 
   const submit = async (e) => {
     e.preventDefault();
@@ -40,7 +43,7 @@ export default function Signup() {
     try {
       const u = await signup({ ...form, name: form.name.trim(), email: form.email.trim(), role });
       toast.success(`Account created! Welcome ${u.name}`);
-      nav(dashboardFor(u.role));
+      nav(next && u.role === "student" ? next : dashboardFor(u.role));
     } catch (err) {
       const d = err?.response?.data?.detail;
       toast.error(typeof d === "string" ? d : "Signup failed — check your details");
@@ -120,7 +123,7 @@ export default function Signup() {
           </TabsContent>
         </Tabs>
         <div className="mt-5 text-sm text-muted-foreground">
-          Already have an account? <Link to="/login" className="text-primary font-medium hover:underline">Sign in</Link>
+          Already have an account? <Link to={next ? `/login?next=${encodeURIComponent(next)}` : "/login"} className="text-primary font-medium hover:underline">Sign in</Link>
         </div>
       </Card>
     </div>

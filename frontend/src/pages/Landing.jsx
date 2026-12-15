@@ -115,7 +115,7 @@ export default function Landing() {
 
       <footer className="border-t border-border">
         <div className="max-w-7xl mx-auto px-6 py-6 flex flex-wrap items-center justify-between gap-4 text-sm text-muted-foreground">
-          <div>© 2026 FNJEE.com — Serious exam prep, joyfully delivered.</div>
+          <div>© {new Date().getFullYear()} FNJEE.com — Serious exam prep, joyfully delivered.</div>
           <div className="flex gap-4">
             <span>admin@examnest.io / Admin@123</span>
             <span>student1@examnest.io / Student@123</span>
