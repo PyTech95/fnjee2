@@ -63,7 +63,8 @@ export function MoreFilters({ filters, setFilters, facets, testId = "more-filter
         counts={{ today: c.added_today, "7d": c.added_7d, "30d": c.added_30d }} testId={`${testId}-added`} />
       <ChoiceSelect label="Problem" field="issue" value={filters.issue} onChange={(v) => set({ issue: v })}
         counts={{ "no-answer": c.no_answer, "picture-missing": c.picture_missing, "ai-unsure": c.ai_unsure,
-          "ai-answered": c.ai_answered, "answer-review": c.answer_review }} testId={`${testId}-issue`} />
+          "ai-answered": c.ai_answered, "answer-review": c.answer_review, "ai-mismatch": c.ai_mismatch,
+          "text-error": c.text_error }} testId={`${testId}-issue`} />
       <label className="flex items-center gap-2 text-sm self-end h-9 cursor-pointer">
         <Checkbox checked={!!filters.duplicates} onCheckedChange={(v) => set({ duplicates: !!v })} data-testid={`${testId}-duplicates`} />
         Only duplicates{c.duplicates != null ? <span className="text-muted-foreground">({n(c.duplicates)})</span> : null}

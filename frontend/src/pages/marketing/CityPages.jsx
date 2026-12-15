@@ -10,7 +10,7 @@ const ORIGIN = "https://fnjee.com";
 export function CitiesIndex() {
   useSEO({
     title: "Cities we serve — JEE & NEET online test series across India · FNJEE.com",
-    description: "FNJEE.com serves JEE, NEET, Olympiad and govt exam aspirants in Delhi, Kota, Patna, Lucknow, Hyderabad, Mumbai, Bengaluru and beyond. Kota-level test discipline from anywhere.",
+    description: "FNJEE.com serves JEE, NEET, Olympiad and Board exam students in Delhi, Kota, Patna, Lucknow, Hyderabad, Mumbai, Bengaluru and beyond. Kota-level test discipline from anywhere.",
     canonical: `${ORIGIN}/cities`,
     jsonLd: {
       "@context": "https://schema.org",
@@ -59,7 +59,7 @@ export function CityPage() {
   const { slug } = useParams();
   const city = CITIES.find((c) => c.slug === slug);
   const title = city ? `JEE & NEET Online Test Series for ${city.name} · FNJEE.com` : "FNJEE.com";
-  const desc = city ? `Online CBT mock tests for JEE, NEET, Olympiads and govt exams for students in ${city.name}, ${city.state}. ${city.tagline}` : undefined;
+  const desc = city ? `Online CBT mock tests for JEE, NEET, Olympiads and Board exams for students in ${city.name}, ${city.state}. ${city.tagline}` : undefined;
 
   useSEO({
     title, description: desc,

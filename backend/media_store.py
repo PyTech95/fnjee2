@@ -19,7 +19,7 @@ from typing import Optional
 
 MEDIA_DIR = Path(os.environ.get("MEDIA_DIR") or (Path(__file__).parent / "media"))
 MEDIA_URL_PREFIX = "/api/media/"
-NAME_RE = re.compile(r"^[a-f0-9]{24}\.(png|jpg|webp|gif)$")
+NAME_RE = re.compile(r"^[a-f0-9]{24}\.(png|jpg|webp|gif|pdf)$")
 _DATA_URL = re.compile(r"^data:image/(png|jpe?g|webp|gif);base64,([A-Za-z0-9+/=\s]+)$")
 _INLINE = re.compile(r"(!\[[^\]]*\]\()(data:image/(?:png|jpe?g|webp|gif);base64,[A-Za-z0-9+/=]+)(\))")
 MAX_BYTES = 8 * 1024 * 1024
@@ -51,6 +51,36 @@ def store_data_url(url: str) -> Optional[str]:
         tmp.write_bytes(raw)
         os.replace(tmp, path)
     return MEDIA_URL_PREFIX + name
+
+
+_PDF_DATA_URL = re.compile(r"^data:application/pdf;base64,([A-Za-z0-9+/=\s]+)$")
+MAX_PDF_BYTES = 10 * 1024 * 1024
+
+
+def store_upload_data_url(url: str):
+    """A picture or a PDF (formula charts) → (public path, "image" | "pdf"), or (None, None)."""
+    if not isinstance(url, str):
+        return None, None
+    if url.startswith("data:image/"):
+        p = store_data_url(url)
+        return (p, "image") if p else (None, None)
+    m = _PDF_DATA_URL.match(url.strip())
+    if not m:
+        return None, None
+    try:
+        raw = base64.b64decode(m.group(1), validate=False)
+    except Exception:
+        return None, None
+    if not raw.startswith(b"%PDF") or len(raw) > MAX_PDF_BYTES:
+        return None, None
+    name = hashlib.sha256(raw).hexdigest()[:24] + ".pdf"
+    _ensure_dir()
+    path = MEDIA_DIR / name
+    if not path.exists():
+        tmp = path.with_suffix(".pdf.tmp")
+        tmp.write_bytes(raw)
+        os.replace(tmp, path)
+    return MEDIA_URL_PREFIX + name, "pdf"
 
 
 def _inline(text):

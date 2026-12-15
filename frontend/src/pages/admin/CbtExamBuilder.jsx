@@ -16,6 +16,7 @@ import { Switch } from "@/components/ui/switch";
 import { Badge } from "@/components/ui/badge";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription } from "@/components/ui/dialog";
 import { toast } from "sonner";
+import PaperSettings, { paperSettingsFrom, paperSettingsBody } from "@/components/admin/PaperSettings";
 import { Plus, Trash2, Eye, ArrowUp, ArrowDown, Save, Layers, FileQuestion } from "lucide-react";
 
 const ALL_SUBJECTS = ["Physics", "Chemistry", "Mathematics", "Biology"];
@@ -30,6 +31,7 @@ export default function CbtExamBuilder() {
     instructions_en: "", instructions_hi: "",
   });
   const [subjects, setSubjects] = useState([emptySubject("Physics")]);
+  const [paper, setPaper] = useState(paperSettingsFrom());
   // bank panel: one server page at a time; `known` remembers every question seen (for the section lists)
   const [filters, setFilters] = useState({ ...EMPTY_FILTERS });
   const { tax } = useTaxonomy();
@@ -60,6 +62,7 @@ export default function CbtExamBuilder() {
           instructions_en: t.instructions_en || t.description || "",
           instructions_hi: t.instructions_hi || "",
         });
+        setPaper(paperSettingsFrom(t));
         const subjMap = new Map();
         const pushQ = (secName, qid) => {
           const q = qs.find((x) => x.id === qid);
@@ -122,7 +125,10 @@ export default function CbtExamBuilder() {
   const save = async () => {
     if (!meta.title.trim()) return toast.error("Exam title is required");
     if (totalQuestions === 0) return toast.error("Add at least one question to a section");
+    if (paper.starts_local && paper.ends_local && new Date(paper.ends_local) <= new Date(paper.starts_local))
+      return toast.error("The closing time must be after the opening time");
     setBusy(true);
+    const paperBody = paperSettingsBody(paper);
     const sections = [];
     subjects.forEach((s) => s.sections.forEach((sec) => { if (sec.question_ids.length) sections.push({ name: sec.name, question_ids: sec.question_ids }); }));
     const question_ids = sections.flatMap((s) => s.question_ids);
@@ -132,7 +138,7 @@ export default function CbtExamBuilder() {
           title: meta.title, duration_minutes: Number(meta.duration_minutes),
           negative_marking: meta.negative_marking, instructions_en: meta.instructions_en,
           instructions_hi: meta.instructions_hi, subjects: subjects.map((s) => s.name),
-          sections, question_ids,
+          sections, question_ids, ...paperBody,
         });
         toast.success("Exam updated");
       } else {
@@ -141,7 +147,7 @@ export default function CbtExamBuilder() {
           subjects: subjects.map((s) => s.name), duration_minutes: Number(meta.duration_minutes),
           negative_marking: meta.negative_marking, instructions_en: meta.instructions_en,
           instructions_hi: meta.instructions_hi, sections, question_ids,
-          shuffle_questions: false, published: false,
+          shuffle_questions: false, published: false, ...paperBody,
         });
         toast.success("Exam created as a draft — validate & publish it from CBT Exams");
       }
@@ -176,6 +182,14 @@ export default function CbtExamBuilder() {
             </div>
             <div><Label>Instructions (English)</Label><Textarea data-testid="cbt-instr-en" rows={2} value={meta.instructions_en} onChange={(e) => updMeta("instructions_en", e.target.value)} /></div>
             <div><Label>Instructions (Hindi)</Label><Textarea data-testid="cbt-instr-hi" rows={2} value={meta.instructions_hi} onChange={(e) => updMeta("instructions_hi", e.target.value)} placeholder="हिंदी निर्देश" /></div>
+          </Card>
+
+          <Card className="en-card p-6 space-y-4">
+            <div>
+              <h3 className="font-display font-semibold text-lg">Exam, paper type and schedule</h3>
+              <p className="text-sm text-muted-foreground">Decides where the paper shows on the website and in students' My tests, and when it opens.</p>
+            </div>
+            <PaperSettings value={paper} onChange={setPaper} testIdPrefix="cbt-paper" />
           </Card>
 
           {/* structure */}

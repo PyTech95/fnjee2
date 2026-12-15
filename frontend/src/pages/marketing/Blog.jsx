@@ -11,7 +11,7 @@ const ORIGIN = "https://fnjee.com";
 export function BlogIndex() {
   useSEO({
     title: "FNJEE.com Blog — Strategy, chapter-wise tips & exam hacks",
-    description: "Read expert strategy pieces for JEE, NEET, Olympiads and govt exams — daily practice systems, chapter-wise revision plans, mock-test schedules, and rank-boosting tactics.",
+    description: "Read expert strategy pieces for JEE, NEET, Olympiads and Board exams — daily practice systems, chapter-wise revision plans, mock-test schedules, and rank-boosting tactics.",
     canonical: `${ORIGIN}/blog`,
     jsonLd: {
       "@context": "https://schema.org",

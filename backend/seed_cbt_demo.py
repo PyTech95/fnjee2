@@ -139,8 +139,11 @@ async def run_cbt_demo_seed(db):
 
     test_doc = {
         "id": DEMO_TEST_ID,
-        "title": "JEE Advanced 2026 — Demo Mock Test",
+        "title": "JEE Advanced — Free Demo Test",       # no year in the title: it never goes out of date
         "exam_type": "full_mock",
+        "exam": "JEE Advanced",
+        "paper_type": "full_length",
+        "is_free": True,
         "description": "A short demo mock in the official computer-based-test (CBT) interface.",
         "subjects": list(CONTENT.keys()),
         "duration_minutes": 60,

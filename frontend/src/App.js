@@ -12,6 +12,13 @@ import { BlogIndex, BlogPost } from "@/pages/marketing/Blog";
 import { Features, HowItWorks, Pricing, Results, FAQ, Contact } from "@/pages/marketing/OtherPages";
 import CoursesListing from "@/pages/marketing/CoursesListing";
 import CourseDetail from "@/pages/marketing/CourseDetail";
+import TestPapers from "@/pages/marketing/TestPapers";
+import { TeachersIndex, TeacherProfilePage } from "@/pages/marketing/Teachers";
+import FreeResources from "@/pages/marketing/FreeResources";
+import StudentFormulaCharts from "@/pages/student/StudentFormulaCharts";
+import TeacherProfile from "@/pages/teacher/TeacherProfile";
+import AdminFaculty from "@/pages/admin/AdminFaculty";
+import AdminFormulaCharts from "@/pages/admin/AdminFormulaCharts";
 import { PrivacyPolicy, TermsOfUse, DeleteAccount } from "@/pages/Legal";
 import DPP from "@/pages/student/DPP";
 import Flashcards from "@/pages/student/Flashcards";
@@ -94,7 +101,11 @@ export default function App() {
             <Route path="/jee" element={<ExamPage />} />
             <Route path="/neet" element={<ExamPage />} />
             <Route path="/olympiads" element={<ExamPage />} />
-            <Route path="/govt-exams" element={<ExamPage />} />
+            <Route path="/govt-exams" element={<Navigate to="/test-papers" replace />} />
+            <Route path="/test-papers" element={<TestPapers />} />
+            <Route path="/teachers" element={<TeachersIndex />} />
+            <Route path="/teachers/:slug" element={<TeacherProfilePage />} />
+            <Route path="/free" element={<FreeResources />} />
             <Route path="/features" element={<Features />} />
             <Route path="/how-it-works" element={<HowItWorks />} />
             <Route path="/pricing" element={<Pricing />} />
@@ -133,6 +144,8 @@ export default function App() {
             <Route path="students" element={<AdminStudents />} />
             <Route path="grading" element={<ManualGrader />} />
             <Route path="teachers" element={<TeacherPermissions />} />
+            <Route path="faculty" element={<AdminFaculty />} />
+            <Route path="formula-charts" element={<AdminFormulaCharts />} />
             <Route path="analytics" element={<AdminAnalytics />} />
             <Route path="system" element={<SystemErrors />} />
             <Route path="settings" element={<AdminSettings />} />
@@ -153,6 +166,7 @@ export default function App() {
             <Route path="battles" element={<Battles />} />
             <Route path="live" element={<StudentLiveClasses />} />
             <Route path="dpp" element={<DPP />} />
+            <Route path="formula-charts" element={<StudentFormulaCharts />} />
             <Route path="playlist" element={<ChapterPlaylist />} />
             <Route path="flashcards" element={<Flashcards />} />
             <Route path="mindmaps" element={<Mindmaps />} />
@@ -173,6 +187,8 @@ export default function App() {
             <Route path="papers" element={<TeacherPapers />} />
             <Route path="results" element={<TeacherResults />} />
             <Route path="live-classes" element={<ManageLiveClasses accent="Teacher" />} />
+            <Route path="profile" element={<TeacherProfile />} />
+            <Route path="formula-charts" element={<AdminFormulaCharts />} />
           </Route>
 
           <Route path="/parent" element={<Protected roles={["parent"]}><ParentLayout /></Protected>}>

@@ -1,5 +1,5 @@
 import AppShell from "@/pages/AppShell";
-import { LayoutDashboard, BookOpen, Trophy, User, Headphones, Zap, Layers, Network, Target, PlayCircle, Sparkles, Video, Radio, Bot, Wand2, RotateCcw, Gauge, Swords } from "lucide-react";
+import { LayoutDashboard, BookOpen, Trophy, User, Headphones, Zap, Layers, Network, Target, PlayCircle, Sparkles, Video, Radio, Bot, Wand2, RotateCcw, Gauge, Swords, Sigma } from "lucide-react";
 
 const NAV = [
   { to: "/student", label: "Dashboard", icon: LayoutDashboard, end: true },
@@ -14,6 +14,7 @@ const NAV = [
   { to: "/student/live", label: "Live Classes", icon: Video },
   { to: "/student/practice", label: "Practice", icon: Sparkles },
   { to: "/student/dpp", label: "Today's DPP", icon: Zap },
+  { to: "/student/formula-charts", label: "Formula Charts", icon: Sigma },
   { to: "/student/playlist", label: "Chapter Playlist", icon: PlayCircle },
   { to: "/student/flashcards", label: "Flashcards", icon: Layers },
   { to: "/student/mindmaps", label: "Mindmaps", icon: Network },

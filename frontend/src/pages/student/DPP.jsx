@@ -1,5 +1,6 @@
-import { useEffect, useState } from "react";
-import { Link } from "react-router-dom";
+import { useEffect, useRef, useState } from "react";
+import { Link, useNavigate, useSearchParams } from "react-router-dom";
+import DppGrid from "@/components/site/DppGrid";
 import { Card } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
@@ -29,12 +30,37 @@ export default function DPP() {
   const [count, setCount] = useState(20);
   const [difficulty, setDifficulty] = useState("");
   const [busy, setBusy] = useState(false);
+  const [gridBusy, setGridBusy] = useState("");
+  const nav = useNavigate();
+  const [params] = useSearchParams();
+  const autoDone = useRef(false);
 
   useEffect(() => { reload(); }, []);
   const reload = () => {
     api.get("/dpp/today").then((r) => setToday(r.data));
     api.get("/dpp/history").then((r) => setHistory(r.data));
   };
+
+  // Today's DPP grid (meeting 15 Dec): one tap = today's set for that subject and class.
+  const quick = async (subject, cls, regenerate) => {
+    setGridBusy(`${subject}-${cls}`);
+    try {
+      const r = await api.post("/dpp/generate", { subjects: [subject], student_class: cls, count: 20, regenerate });
+      nav(`/student/cbt/${r.data.test_id}`);
+    } catch (e) {
+      toast.error(e?.response?.data?.detail || "Could not build today's set");
+      setGridBusy("");
+    }
+  };
+  // arriving from the website's DPP grid (/student/dpp?subject=Physics&class=11)
+  useEffect(() => {
+    const subject = params.get("subject"), cls = params.get("class");
+    if (autoDone.current || !today || !SUBJECTS.includes(subject) || !["11", "12"].includes(cls)) return;
+    autoDone.current = true;
+    if (today.exists) { toast("You already have today's DPP — start it below, or tap a subject to make a new set."); return; }
+    quick(subject, cls, false);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [today]);
 
   const generate = async (regenerate = false) => {
     if (subjects.length === 0) { toast.error("Pick at least one subject"); return; }
@@ -58,12 +84,25 @@ export default function DPP() {
         </p>
       </div>
 
+      <Card data-testid="dpp-today-grid" className="en-card p-6">
+        <div className="flex flex-wrap items-start justify-between gap-3 mb-4">
+          <div>
+            <div className="font-display font-semibold text-lg">Today's DPP</div>
+            <div className="text-sm text-muted-foreground">Pick a subject and class — 20 questions, starts straight away.</div>
+          </div>
+          <span className="rounded-full bg-amber-100 text-amber-800 border border-amber-200 px-2.5 py-0.5 text-xs font-semibold">Free</span>
+        </div>
+        <DppGrid subjects={defaultSubjects(user?.exam_target)} busyKey={gridBusy}
+          onPick={(s, c) => quick(s, c, !!today?.exists)} testId="student-dpp-grid" />
+        {today?.exists && <div className="mt-3 text-xs text-muted-foreground">Picking a subject replaces today's set with a new one.</div>}
+      </Card>
+
       <div className="grid lg:grid-cols-3 gap-6">
         <Card data-testid="dpp-configurator" className="en-card p-6 lg:col-span-2">
           <div className="flex items-center gap-3 mb-6">
             <div className="h-11 w-11 rounded-xl bg-accent/15 text-accent grid place-items-center"><Zap className="h-5 w-5" /></div>
             <div>
-              <div className="font-display font-semibold text-lg">Build today's set</div>
+              <div className="font-display font-semibold text-lg">Or build your own set</div>
               <div className="text-sm text-muted-foreground">Tap subjects to include them, optionally pick chapters, then choose the length.</div>
             </div>
           </div>

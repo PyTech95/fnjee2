@@ -99,7 +99,7 @@ def _parse_float(val: str):
         return None
 
 
-def register_cbt(app, db, get_current_user, require_role, on_submit=None, gate=None):
+def register_cbt(app, db, get_current_user, require_role, on_submit=None, gate=None, norm_fields=None):
     """on_submit(user, test, result, qmap): coins, streak, revision queue, emails — shared with the classic exam.
     gate(test, user) -> reason a student may not open the test yet (draft / opens later), or None."""
     router = APIRouter(prefix="/api/cbt")
@@ -237,7 +237,9 @@ def register_cbt(app, db, get_current_user, require_role, on_submit=None, gate=N
             raise HTTPException(403, "This exam is not published yet.")
         if gate:
             why = gate(test, user)
-            if why:
+            # a paper that closed while the student was writing it can still be resumed and submitted
+            if why and not await db.cbt_attempts.find_one(
+                    {"test_id": inp.test_id, "user_id": user["id"], "status": "in_progress"}, {"_id": 1}):
                 raise HTTPException(400, why)
 
         # Demo exam: always let the candidate retake it — clear any prior
@@ -264,8 +266,19 @@ def register_cbt(app, db, get_current_user, require_role, on_submit=None, gate=N
         if submitted and not inp.retake:
             return {**submitted, "remaining_seconds": 0}
 
-        # Create exactly one attempt; guard a race with a unique compound index.
+        # A scheduled paper with a closing time can't be started (or retaken) after it.
         now = datetime.now(timezone.utc)
+        if test.get("ends_at") and not test.get("is_demo"):
+            try:
+                end = datetime.fromisoformat(str(test["ends_at"]).replace("Z", "+00:00"))
+                end = end if end.tzinfo else end.replace(tzinfo=timezone.utc)
+            except ValueError:
+                end = None
+            if end and end <= now:
+                ist = end.astimezone(timezone(timedelta(hours=5, minutes=30)))
+                raise HTTPException(400, f"This test closed on {ist.strftime('%d %b %Y, %I:%M %p')} IST")
+
+        # Create exactly one attempt; guard a race with a unique compound index.
         duration = int(test.get("duration_minutes", 60))
         attempt = {
             "id": _new_id(),
@@ -664,6 +677,8 @@ def register_cbt(app, db, get_current_user, require_role, on_submit=None, gate=N
                 "published": t.get("published", True),
                 "negative_marking": t.get("negative_marking", True),
                 "created_at": t.get("created_at"),
+                "exam": t.get("exam"), "paper_type": t.get("paper_type"), "is_free": bool(t.get("is_free")),
+                "is_demo": bool(t.get("is_demo")), "starts_at": t.get("starts_at"), "ends_at": t.get("ends_at"),
             })
         return out
 
@@ -676,6 +691,11 @@ def register_cbt(app, db, get_current_user, require_role, on_submit=None, gate=N
         subjects: Optional[List[str]] = None
         sections: Optional[List[dict]] = None
         question_ids: Optional[List[str]] = None
+        exam: Optional[str] = None             # NEET | JEE Main | JEE Advanced | Board | Foundation
+        paper_type: Optional[str] = None       # full_length | part_wise | subjective | sample
+        is_free: Optional[bool] = None
+        starts_at: Optional[str] = None        # "" clears the date & time
+        ends_at: Optional[str] = None
 
     @router.put("/admin/exams/{tid}")
     async def admin_update_exam(tid: str, inp: CbtExamUpdateIn, user: dict = Depends(require_role("admin"))):
@@ -683,6 +703,11 @@ def register_cbt(app, db, get_current_user, require_role, on_submit=None, gate=N
         if not test:
             raise HTTPException(404, "Exam not found")
         upd = {k: v for k, v in inp.model_dump().items() if v is not None}
+        for k in ("starts_at", "ends_at", "exam", "paper_type"):
+            if upd.get(k) == "":
+                upd[k] = None
+        if norm_fields:
+            upd = norm_fields(upd)
         if inp.sections:
             qids = []
             for sec in inp.sections:

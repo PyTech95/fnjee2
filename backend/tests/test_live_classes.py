@@ -103,7 +103,7 @@ class TestCreate:
     def test_teacher_creates_jitsi_class_live_now(self, live_class):
         d = live_class
         assert d["id"] and d["provider"] == "jitsi"
-        assert d["meeting_url"].startswith("https://meet.jit.si/MockTestClub-")
+        assert d["meeting_url"].startswith("https://meet.jit.si/FNJEE-")
         assert d["status"] == "live"
         assert d["host_role"] == "teacher"
 

@@ -8,6 +8,9 @@ import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription } f
 import { toast } from "sonner";
 import { Plus, Pencil, ShieldCheck, ShieldOff, ClipboardCheck, AlertTriangle } from "lucide-react";
 
+const TYPE_LABEL = { full_length: "Full-length", part_wise: "Part-wise", subjective: "Subjective", sample: "Sample paper" };
+const when = (iso) => new Date(iso).toLocaleString("en-IN", { timeZone: "Asia/Kolkata", day: "numeric", month: "short", hour: "numeric", minute: "2-digit" });
+
 export default function CbtExams() {
   const [exams, setExams] = useState([]);
   const [issues, setIssues] = useState(null); // { title, issues: [] }
@@ -60,7 +63,16 @@ export default function CbtExams() {
                 <Badge variant="outline" className="rounded-full">{ex.duration_minutes} min</Badge>
                 <Badge variant="outline" className="rounded-full">{ex.total_marks} marks</Badge>
                 {(ex.subjects || []).map((s) => <Badge key={s} variant="outline" className="rounded-full">{s}</Badge>)}
+                {ex.exam && <Badge className="rounded-full bg-[#0A2250]">{ex.exam}</Badge>}
+                {ex.paper_type && <Badge variant="outline" className="rounded-full">{TYPE_LABEL[ex.paper_type] || ex.paper_type}</Badge>}
+                {(ex.is_free || ex.is_demo || ["subjective", "sample"].includes(ex.paper_type)) && <Badge className="rounded-full bg-amber-100 text-amber-800 border border-amber-200 hover:bg-amber-100">Free</Badge>}
               </div>
+              {(ex.starts_at || ex.ends_at) && (
+                <div className="text-xs text-muted-foreground mt-1.5" data-testid={`cbt-schedule-${ex.id}`}>
+                  {ex.starts_at && <>Opens {when(ex.starts_at)}</>}{ex.starts_at && ex.ends_at && " · "}{ex.ends_at && <>Closes {when(ex.ends_at)}</>}
+                </div>
+              )}
+              {!ex.exam && !ex.is_demo && <div className="text-xs text-amber-700 mt-1.5">Set the exam and paper type (Edit) so it shows in the right place on the website.</div>}
             </div>
             <Badge className={`rounded-full ${ex.published ? "bg-green-600" : "bg-slate-400"}`} data-testid={`cbt-published-${ex.id}`}>
               {ex.published ? "Live" : "Draft"}

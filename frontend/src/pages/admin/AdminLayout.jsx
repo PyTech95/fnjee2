@@ -1,5 +1,5 @@
 import AppShell from "@/pages/AppShell";
-import { LayoutDashboard, BookOpen, Upload, Plus, ListChecks, Users, BarChart3, Award, Video, ShieldCheck, Activity, ScanEye, ClipboardCheck, KeyRound } from "lucide-react";
+import { LayoutDashboard, BookOpen, Upload, Plus, ListChecks, Users, BarChart3, Award, Video, ShieldCheck, Activity, ScanEye, ClipboardCheck, KeyRound, GraduationCap, Sigma } from "lucide-react";
 
 const NAV = [
   { to: "/admin", label: "Dashboard", icon: LayoutDashboard, end: true },
@@ -12,6 +12,8 @@ const NAV = [
   { to: "/admin/grading", label: "Grading", icon: Award },
   { to: "/admin/students", label: "Users", icon: Users },
   { to: "/admin/teachers", label: "Teacher Access", icon: ShieldCheck },
+  { to: "/admin/faculty", label: "Teachers on Website", icon: GraduationCap },
+  { to: "/admin/formula-charts", label: "Formula Charts", icon: Sigma },
   { to: "/admin/analytics", label: "Analytics", icon: BarChart3 },
   { to: "/admin/proctoring", label: "Exam Integrity", icon: ScanEye },
   { to: "/admin/system", label: "System Health", icon: Activity },

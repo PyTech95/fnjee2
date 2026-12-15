@@ -64,6 +64,18 @@ def clean(d):
     return d
 
 
+IST = timezone(timedelta(hours=5, minutes=30))
+
+
+def exam_year(years_ahead: int = 1, now: Optional[datetime] = None) -> int:
+    """The NEET/JEE sitting a batch aims at, worked out from today (meeting 15 Dec: years change by
+    themselves). NEET is in May and JEE finishes by June, so from June the next sitting is next year:
+    in Dec 2026 a 1-year batch is 2027 and a 2-year batch 2028; in July 2027 they become 2028 / 2029."""
+    now = now or datetime.now(IST)
+    first = now.year if now.month < 6 else now.year + 1
+    return first + max(1, int(years_ahead or 1)) - 1
+
+
 from collections import defaultdict
 import time as _time
 import math as _math
@@ -204,6 +216,9 @@ class TestIn(BaseModel):
     instructions_en: Optional[str] = None
     instructions_hi: Optional[str] = None
     published: bool = True
+    exam: Optional[str] = None          # NEET | JEE Main | JEE Advanced | Board | Foundation (meeting 15 Dec)
+    paper_type: Optional[str] = None    # full_length | part_wise | subjective | sample
+    is_free: bool = False               # shown with a "Free" label (nothing is locked yet)
 
 class AttemptStartIn(BaseModel):
     test_id: str
@@ -514,7 +529,7 @@ def _question_filter(user: dict, subject=None, chapter=None, topic=None, difficu
     elif image == "without": ands.append({"$nor": [_HAS_IMAGE]})
     # issue = the AI Fix panel's problem lists
     if issue == "no-answer": ands.append(_MISSING_ANS)
-    elif issue in ("picture-missing", "ai-unsure", "options-missing"): ands.append({"tags": issue})
+    elif issue in ("picture-missing", "ai-unsure", "options-missing", "ai-mismatch", "text-error"): ands.append({"tags": issue})
     elif issue == "ai-answered": q["answer_origin"] = "ai_generated"; q.setdefault("status", "review")
     elif issue == "answer-review": q["answer_review_required"] = True
     if added in ("today", "7d", "30d"):
@@ -650,6 +665,7 @@ async def question_facets(user: dict = Depends(require_role('admin', 'teacher'))
             "no_answer": await n(_MISSING_ANS), "no_solution": await n(_NO_SOLUTION),
             "with_image": await n(_HAS_IMAGE), "duplicates": int(dup_groups[0]["q"]) if dup_groups else 0,
             "picture_missing": await n({"tags": "picture-missing"}), "ai_unsure": await n({"tags": "ai-unsure"}),
+            "ai_mismatch": await n({"tags": "ai-mismatch"}), "text_error": await n({"tags": "text-error"}),
             "ai_answered": await n({"answer_origin": "ai_generated", "status": "review"}),
             "answer_review": await n({"answer_review_required": True}),
             "added_today": await n({"created_at": {"$gte": today}}),
@@ -1705,7 +1721,7 @@ async def get_test(tid: str, include_questions: bool = False, user: dict = Depen
 async def create_test(inp: TestIn, user: dict = Depends(get_current_user)):
     if user["role"] not in ("admin", "parent", "teacher"):
         raise HTTPException(403, "Not allowed")
-    doc = inp.model_dump()
+    doc = norm_paper_fields(inp.model_dump())
     total = 0
     if doc["question_ids"]:
         qs = await db.questions.find({"id": {"$in": doc["question_ids"]}}, {"_id": 0, "marks": 1}).to_list(1000)
@@ -1791,6 +1807,26 @@ def _student_gate(t: dict, user: dict) -> Optional[str]:
     return _not_open_yet(t)
 
 
+def _parse_when(v) -> Optional[datetime]:
+    if not v:
+        return None
+    try:
+        d = datetime.fromisoformat(str(v).replace("Z", "+00:00"))
+        return d if d.tzinfo else d.replace(tzinfo=timezone.utc)
+    except Exception:
+        return None
+
+
+def _closed_already(t: dict) -> Optional[str]:
+    """A scheduled paper with an end date/time can't be started after it (meeting 15 Dec: admin decides date & time).
+    Checked only when a NEW attempt would start, so a student writing it at the closing time can still submit.
+    (cbt.py has the same check for the CBT screen.)"""
+    end = _parse_when(t.get("ends_at"))
+    if not end or end > datetime.now(timezone.utc):
+        return None
+    return f"This test closed on {end.astimezone(IST).strftime('%d %b %Y, %I:%M %p')} IST"
+
+
 def _not_open_yet(t: dict) -> Optional[str]:
     """If the test has a future starts_at, a human message; else None."""
     st = t.get("starts_at")
@@ -1846,6 +1882,8 @@ async def start_attempt(inp: AttemptStartIn, user: dict = Depends(require_role('
     if msg: raise HTTPException(400, msg)
     existing = await db.attempts.find_one({"test_id": inp.test_id, "user_id": user["id"], "status": "in_progress"}, {"_id": 0})
     if existing: return existing
+    closed = _closed_already(t)      # an attempt already running may finish; no new one after the closing time
+    if closed: raise HTTPException(400, closed)
     # A completed test opens its result; "Retake" (use_retake_pass=True) starts a fresh attempt.
     # Retakes are free (meeting 9 Nov: retake must always work); "best of" is shown on My Tests.
     submitted = await db.attempts.find_one({"test_id": inp.test_id, "user_id": user["id"], "status": "submitted"}, {"_id": 0},
@@ -2606,6 +2644,13 @@ async def dpp_generate(payload: dict, user: dict = Depends(require_role('student
     if difficulty: base["difficulty"] = difficulty
     if chapters: base["chapter"] = {"$in": chapters}
     if topics: base["topic"] = {"$in": topics}
+    # Today's DPP grid (meeting 15 Dec): one subject × Class XI / XII. Questions without a class still
+    # count when their chapter belongs to that class.
+    cls = taxonomy.normalize_class(payload.get("student_class")) if payload.get("student_class") else ""
+    if cls in taxonomy.CLASSES and not chapters:
+        class_chaps = [c for s in subjects for c in (taxonomy.SYLLABUS.get(s, {}).get(cls) or [])]
+        base["$or"] = [{"student_class": cls}] + ([{"student_class": {"$in": [None, ""]}, "chapter": {"$in": class_chaps}}]
+                                                   if class_chaps else [])
     # Random sample per subject so a mixed DPP really mixes subjects (meeting 9 Nov: picking
     # Physics/Chemistry still gave Biology, because the first 2,000 rows of the bank were Biology).
     active = subjects
@@ -2631,6 +2676,8 @@ async def dpp_generate(payload: dict, user: dict = Depends(require_role('student
     total = sum(x.get("marks", 4) for x in picked)
     t_id = new_id()
     label = (", ".join(chapters[:2]) + (f" +{len(chapters) - 2}" if len(chapters) > 2 else "")) if chapters else ""
+    if cls in taxonomy.CLASSES and not label:
+        label = f"{' + '.join(active)} · Class {'XI' if cls == '11' else 'XII'}"
     t = {"id": t_id, "title": f"DPP · {today}" + (f" · {label}" if label else ""), "exam_type": "dpp",
          "description": f"Daily Practice Problems — {count} Qs",
          "subjects": active, "duration_minutes": max(15, count * 1),
@@ -2640,7 +2687,7 @@ async def dpp_generate(payload: dict, user: dict = Depends(require_role('student
          "assigned_to": [user["id"]], "created_by": user["id"], "created_by_role": "system",
          "created_at": now_iso()}
     await db.tests.insert_one(t)
-    dpp = {"id": new_id(), "user_id": user["id"], "date": today,
+    dpp = {"id": new_id(), "user_id": user["id"], "date": today, "student_class": cls if cls in taxonomy.CLASSES else "",
            "test_id": t_id, "subjects": active, "chapters": chapters, "topics": topics,
            "count": count, "created_at": now_iso()}
     await db.dpps.update_one({"user_id": user["id"], "date": today}, {"$set": dpp}, upsert=True)
@@ -2831,60 +2878,102 @@ async def get_mindmap(mid: str, user: dict = Depends(get_current_user)):
 
 
 # ---------- Courses & Enrollment ----------
+# A course says which exam it aims at and how many sittings ahead (years_ahead); the year shown
+# ("NEET 2027") is worked out from today by exam_year(), so the site never shows an old year.
+# Courses with no exam year (Pre-Foundation, Board papers) carry a fixed target_label instead.
+CLS_1YR = ["Class 12", "Dropper"]
+CLS_2YR = ["Class 11"]
 COURSE_SEEDS = [
-    {"slug": "target-ascend-2027", "title": "Target Batch Ascend", "target": "NEET 2027", "kind": "1 Year CBT",
+    {"slug": "target-ascend-2027", "title": "Target Batch Ascend", "exam": "NEET", "years_ahead": 1, "kind": "1 Year CBT",
      "price": 799, "mrp": 1499, "featured": True, "rating": 4.9, "reviews": 1024, "enrolments": 2000,
      "highlights": ["Complete question bank", "Recorded video lectures", "DPP & micro-targets",
                     "10,000+ flashcards", "NCERT filter", "Performance snapshot"],
-     "subjects": ["Physics", "Chemistry", "Biology"], "duration_months": 12},
-    {"slug": "target-vital-2027", "title": "Target Batch Vital", "target": "NEET 2027", "kind": "Test Series CBT",
+     "subjects": ["Physics", "Chemistry", "Biology"], "duration_months": 12, "for_classes": CLS_1YR},
+    {"slug": "target-vital-2027", "title": "Target Batch Vital", "exam": "NEET", "years_ahead": 1, "kind": "Test Series CBT",
      "price": 499, "mrp": 999, "featured": False, "rating": 4.9, "reviews": 912, "enrolments": 2100,
      "highlights": ["High-yield classroom tests", "NTA-pattern simulation", "Full-syllabus + chapter tests",
                     "Smart analytics", "Detailed solutions", "Question bookmarking"],
-     "subjects": ["Physics", "Chemistry", "Biology"], "duration_months": 12},
-    {"slug": "masterclass-biology-2027", "title": "Masterclass in Biology", "target": "NEET 2027", "kind": "Biology CBT",
+     "subjects": ["Physics", "Chemistry", "Biology"], "duration_months": 12, "for_classes": CLS_1YR},
+    # NEET single-subject CBTs (meeting 15 Dec: Biology CBT alone → Biology, Physics and Chemistry CBT)
+    {"slug": "masterclass-biology-2027", "title": "Masterclass in Biology", "exam": "NEET", "years_ahead": 1, "kind": "Biology CBT",
      "price": 399, "mrp": 899, "featured": False, "rating": 4.8, "reviews": 462, "enrolments": 810,
      "highlights": ["NCERT Companion · Class 11+12", "Biology Masterclass Lectures",
                     "Line-by-line NCERT coverage", "High-yield diagrams & mnemonics",
                     "Chapter-wise practice", "Concept clarity"],
-     "subjects": ["Biology"], "duration_months": 12},
-    {"slug": "target-aiims-2028", "title": "Target AIIMS Batch", "target": "NEET 2028", "kind": "2 Year CBT",
-     "price": 1499, "mrp": 2999, "featured": True, "rating": 4.8, "reviews": 151, "enrolments": 450,
+     "subjects": ["Biology"], "duration_months": 12, "for_classes": CLS_1YR},
+    {"slug": "masterclass-physics-2027", "title": "Masterclass in Physics", "exam": "NEET", "years_ahead": 1, "kind": "Physics CBT",
+     "price": 399, "mrp": 899, "featured": False, "rating": None, "reviews": 0, "enrolments": 0,
+     "highlights": ["NCERT Physics · Class 11+12", "Chapter-wise CBT tests", "Full-syllabus Physics papers",
+                    "Numericals with step-by-step solutions", "Formula charts", "Performance snapshot"],
+     "subjects": ["Physics"], "duration_months": 12, "for_classes": CLS_1YR},
+    {"slug": "masterclass-chemistry-2027", "title": "Masterclass in Chemistry", "exam": "NEET", "years_ahead": 1, "kind": "Chemistry CBT",
+     "price": 399, "mrp": 899, "featured": False, "rating": None, "reviews": 0, "enrolments": 0,
+     "highlights": ["NCERT Chemistry · Class 11+12", "Physical, Organic and Inorganic", "Chapter-wise CBT tests",
+                    "Full-syllabus Chemistry papers", "Reaction and formula charts", "Performance snapshot"],
+     "subjects": ["Chemistry"], "duration_months": 12, "for_classes": CLS_1YR},
+    {"slug": "ignite-2028", "title": "Ignite Batch", "exam": "NEET", "years_ahead": 2, "kind": "2 Year Foundation CBT",
+     "price": 899, "mrp": 1799, "featured": True, "rating": 4.8, "reviews": 151, "enrolments": 437,
      "highlights": ["Complete question bank", "Recorded video lectures", "DPP & micro-targets",
                     "15,000+ questions", "NCERT filter", "Performance snapshot"],
-     "subjects": ["Physics", "Chemistry", "Biology"], "duration_months": 24},
-    {"slug": "ignite-2028", "title": "Ignite Batch", "target": "NEET 2028", "kind": "2 Year Foundation CBT",
-     "price": 899, "mrp": 1799, "featured": False, "rating": 4.8, "reviews": 151, "enrolments": 437,
-     "highlights": ["Complete question bank", "Recorded video lectures", "DPP & micro-targets",
-                    "15,000+ questions", "NCERT filter", "Performance snapshot"],
-     "subjects": ["Physics", "Chemistry", "Biology"], "duration_months": 24},
-    {"slug": "jumbo-2028", "title": "Jumbo Test Series", "target": "NEET 2028", "kind": "Test Series CBT",
+     "subjects": ["Physics", "Chemistry", "Biology"], "duration_months": 24, "for_classes": CLS_2YR},
+    {"slug": "jumbo-2028", "title": "Jumbo Test Series", "exam": "NEET", "years_ahead": 2, "kind": "Test Series CBT",
      "price": 599, "mrp": 1299, "featured": False, "rating": 4.8, "reviews": 15000, "enrolments": 12456,
      "highlights": ["Complete question bank", "Recorded video lectures", "DPP & micro-targets",
                     "15,000+ questions", "NCERT filter", "Performance snapshot"],
-     "subjects": ["Physics", "Chemistry", "Biology"], "duration_months": 12},
+     "subjects": ["Physics", "Chemistry", "Biology"], "duration_months": 12, "for_classes": CLS_2YR},
     # JEE batches (meeting 9 Nov: "wherever NEET is on the site, JEE should be too").
-    # Prices mirror the matching NEET batch — change them in Admin or here.
-    {"slug": "jee-target-2027", "title": "JEE Target Batch", "target": "JEE 2027", "kind": "1 Year CBT",
-     "price": 799, "mrp": 1499, "featured": True, "rating": 4.8, "reviews": 0, "enrolments": 0,
+    # Prices mirror the matching NEET batch — change them here.
+    {"slug": "jee-target-2027", "title": "JEE Target Batch", "exam": "JEE", "years_ahead": 1, "kind": "1 Year CBT",
+     "price": 799, "mrp": 1499, "featured": True, "rating": None, "reviews": 0, "enrolments": 0,
      "highlights": ["JEE Main + Advanced question bank", "Chapter-wise & full-syllabus CBT mocks", "DPP & micro-targets",
                     "PYQs with solutions", "Rank predictor", "Performance snapshot"],
-     "subjects": ["Physics", "Chemistry", "Mathematics"], "duration_months": 12},
-    {"slug": "jee-test-series-2027", "title": "JEE Main Test Series", "target": "JEE 2027", "kind": "Test Series CBT",
-     "price": 499, "mrp": 999, "featured": False, "rating": 4.8, "reviews": 0, "enrolments": 0,
+     "subjects": ["Physics", "Chemistry", "Mathematics"], "duration_months": 12, "for_classes": CLS_1YR},
+    {"slug": "jee-test-series-2027", "title": "JEE Main Test Series", "exam": "JEE", "years_ahead": 1, "kind": "Test Series CBT",
+     "price": 499, "mrp": 999, "featured": False, "rating": None, "reviews": 0, "enrolments": 0,
      "highlights": ["NTA-pattern JEE Main mocks", "Full-syllabus + chapter tests", "Smart analytics",
                     "Detailed solutions", "Question bookmarking", "All-India rank estimate"],
-     "subjects": ["Physics", "Chemistry", "Mathematics"], "duration_months": 12},
-    {"slug": "jee-foundation-2028", "title": "JEE Foundation Batch", "target": "JEE 2028", "kind": "2 Year CBT",
-     "price": 1499, "mrp": 2999, "featured": True, "rating": 4.8, "reviews": 0, "enrolments": 0,
+     "subjects": ["Physics", "Chemistry", "Mathematics"], "duration_months": 12, "for_classes": CLS_1YR},
+    {"slug": "jee-foundation-2028", "title": "JEE Foundation Batch", "exam": "JEE", "years_ahead": 2, "kind": "2 Year CBT",
+     "price": 1499, "mrp": 2999, "featured": True, "rating": None, "reviews": 0, "enrolments": 0,
      "highlights": ["Class 11 + 12 complete question bank", "JEE Main + Advanced mocks", "DPP & micro-targets",
                     "15,000+ questions", "PYQs with solutions", "Performance snapshot"],
-     "subjects": ["Physics", "Chemistry", "Mathematics"], "duration_months": 24},
+     "subjects": ["Physics", "Chemistry", "Mathematics"], "duration_months": 24, "for_classes": CLS_2YR},
+    # Class 9–10 (meeting 15 Dec: "9th & 10th → Pre-Foundation batch")
+    {"slug": "pre-foundation-9-10", "title": "Pre-Foundation Batch", "exam": "Foundation", "target_label": "Class 9 & 10",
+     "kind": "Foundation CBT", "price": 799, "mrp": 1499, "featured": True, "rating": None, "reviews": 0, "enrolments": 0,
+     "highlights": ["Class 9 & 10 Science and Maths", "NCERT chapter-wise tests", "Early NEET / JEE pattern practice",
+                    "Daily practice problems", "Board-style subjective questions", "Progress report for parents"],
+     "subjects": ["Physics", "Chemistry", "Biology", "Mathematics"], "duration_months": 12,
+     "for_classes": ["Class 9", "Class 10"]},
+    # Board exams (meeting 15 Dec: "Subjective question for Board" — free for all)
+    {"slug": "board-subjective-papers", "title": "Board Exam Subjective Papers", "exam": "Board",
+     "target_label": "Class 10 & 12 Boards", "kind": "Subjective papers", "price": 0, "mrp": 0, "featured": False,
+     "rating": None, "reviews": 0, "enrolments": 0, "free": True,
+     "highlights": ["Board-pattern subjective questions", "Sample papers", "Model answers",
+                    "Chapter-wise question sets", "Formula charts", "Free for every student"],
+     "subjects": ["Physics", "Chemistry", "Biology", "Mathematics"], "duration_months": 12,
+     "for_classes": ["Class 10", "Class 12"]},
 ]
+RETIRED_COURSES = {"target-aiims-2028"}     # meeting 15 Dec: "Target AIIMS Batch → Remove"
+_COURSE_SYNC = ("exam", "years_ahead", "target_label", "for_classes", "free")
+
+
+def course_target(c: dict) -> str:
+    """'NEET 2027' for exam batches (year from today), else the course's fixed label."""
+    if c.get("exam") in ("NEET", "JEE") and c.get("years_ahead"):
+        return f"{c['exam']} {exam_year(c['years_ahead'])}"
+    return c.get("target_label") or c.get("target") or ""
+
+
+def _course_out(c: dict) -> dict:
+    c = dict(c)
+    c["target"] = course_target(c)
+    return c
 
 
 async def _ensure_courses():
-    """Seed the catalog, and add any seed course that an older database is missing (by slug)."""
+    """Seed the catalog, add any seed course an older database is missing (by slug), keep the seeds'
+    exam / year fields in step, and hide retired courses."""
     global _courses_checked
     if _courses_checked is db:       # checked once per process (per database)
         return
@@ -2893,7 +2982,12 @@ async def _ensure_courses():
         if c["slug"] not in have:
             # upsert by slug: two first requests at once can't create the same course twice
             await db.courses.update_one({"slug": c["slug"]},
-                                        {"$setOnInsert": {**c, "id": new_id(), "created_at": now_iso()}}, upsert=True)
+                                        {"$setOnInsert": {**c, "target": course_target(c), "id": new_id(),
+                                                          "created_at": now_iso()}}, upsert=True)
+        else:
+            await db.courses.update_one({"slug": c["slug"]},
+                                        {"$set": {k: c[k] for k in _COURSE_SYNC if k in c}})
+    await db.courses.update_many({"slug": {"$in": list(RETIRED_COURSES)}}, {"$set": {"retired": True}})
     _courses_checked = db
 
 
@@ -2901,11 +2995,17 @@ _courses_checked = None
 
 
 @api.get("/courses")
-async def list_courses(target: Optional[str] = None):
+async def list_courses(target: Optional[str] = None, exam: Optional[str] = None):
     await _ensure_courses()
-    q = {"target": target} if target else {}
-    docs = await db.courses.find(q, {"_id": 0}).to_list(50)
-    return docs
+    docs = await db.courses.find({"retired": {"$ne": True}}, {"_id": 0}).to_list(100)
+    out = [_course_out(c) for c in docs]
+    if target:
+        out = [c for c in out if c["target"] == target]
+    if exam:
+        out = [c for c in out if (c.get("exam") or "").lower() == exam.lower()]
+    order = {s["slug"]: i for i, s in enumerate(COURSE_SEEDS)}
+    out.sort(key=lambda c: (order.get(c.get("slug"), 999), c.get("title") or ""))
+    return out
 
 
 @api.get("/courses/{slug}")
@@ -2913,7 +3013,7 @@ async def get_course(slug: str):
     await _ensure_courses()
     c = await db.courses.find_one({"slug": slug}, {"_id": 0})
     if not c: raise HTTPException(404, "Course not found")
-    return c
+    return _course_out(c)
 
 
 class EnrollIn(BaseModel):
@@ -2923,12 +3023,14 @@ class EnrollIn(BaseModel):
 
 @api.post("/enroll")
 async def enroll(inp: EnrollIn, user: dict = Depends(get_current_user)):
+    await _ensure_courses()
     course = await db.courses.find_one({"slug": inp.course_slug}, {"_id": 0})
     if not course: raise HTTPException(404, "Course not found")
     existing = await db.enrollments.find_one({"user_id": user["id"], "course_slug": inp.course_slug}, {"_id": 0})
     if existing: return existing
+    if course.get("retired"): raise HTTPException(404, "This course is no longer offered")
     e = {"id": new_id(), "user_id": user["id"], "course_slug": inp.course_slug,
-         "course_title": course["title"], "target": course["target"],
+         "course_title": course["title"], "target": course_target(course),
          "amount_paid": course["price"], "payment_method": inp.payment_method,
          "status": "active", "enrolled_at": now_iso(),
          "expires_at": (datetime.now(timezone.utc) + timedelta(days=30 * course.get("duration_months", 12))).isoformat()}
@@ -2944,13 +3046,325 @@ async def my_enrollments(user: dict = Depends(get_current_user)):
     return await db.enrollments.find({"user_id": user["id"]}, {"_id": 0}).sort("enrolled_at", -1).to_list(50)
 
 
+# ---------- Public site: test papers, teachers, formula charts, stats (meeting 15 Dec) ----------
+# The site has two parts: Test papers (NEET / JEE Main / JEE Advanced, full-length and part-wise, on a
+# date & time the admin decides; free demo, sample and subjective papers) and Teachers (each teacher's
+# own profile). Everything here is public and never exposes answers, emails or question ids.
+PAPER_EXAMS = ("NEET", "JEE Main", "JEE Advanced", "Board", "Foundation")
+PAPER_TYPES = ("full_length", "part_wise", "subjective", "sample")
+_SYSTEM_TEST_TYPES = ["dpp", "drill", "parent_custom", "personal", "practice", "pyq", "wrong_retest", "teacher_paper"]
+
+
+def norm_paper_fields(d: dict) -> dict:
+    """Keep only known exam / paper-type values (anything else is dropped, not stored)."""
+    if "exam" in d:
+        d["exam"] = d["exam"] if d.get("exam") in PAPER_EXAMS else None
+    if "paper_type" in d:
+        d["paper_type"] = d["paper_type"] if d.get("paper_type") in PAPER_TYPES else None
+    for k in ("starts_at", "ends_at"):
+        if k in d and d[k] is not None and not _parse_when(d[k]):
+            d[k] = None
+    return d
+
+
+def paper_exam(t: dict) -> Optional[str]:
+    """The exam a paper is for; older papers without the field are recognised from title / subjects."""
+    if t.get("exam") in PAPER_EXAMS:
+        return t["exam"]
+    title = (t.get("title") or "").lower()
+    if "advanced" in title:
+        return "JEE Advanced"
+    if "jee" in title:
+        return "JEE Main"
+    if "neet" in title:
+        return "NEET"
+    if "board" in title or "cbse" in title:
+        return "Board"
+    subs = set(t.get("subjects") or [])
+    if "Mathematics" in subs:
+        return "JEE Main"
+    if "Biology" in subs:
+        return "NEET"
+    return None
+
+
+def paper_type_of(t: dict) -> str:
+    if t.get("paper_type") in PAPER_TYPES:
+        return t["paper_type"]
+    et = t.get("exam_type") or ""
+    if et in ("chapter_wise", "topic_wise"):
+        return "part_wise"
+    if et == "subjective":
+        return "subjective"
+    return "full_length"
+
+
+def paper_is_free(t: dict) -> bool:
+    return bool(t.get("is_free") or t.get("is_demo") or paper_type_of(t) in ("subjective", "sample"))
+
+
+def paper_status(t: dict, now: Optional[datetime] = None) -> str:
+    now = now or datetime.now(timezone.utc)
+    st, en = _parse_when(t.get("starts_at")), _parse_when(t.get("ends_at"))
+    if st and st > now:
+        return "upcoming"
+    if en and en <= now:
+        return "closed"
+    return "open"
+
+
+def _public_papers_query() -> dict:
+    return {"published": {"$ne": False}, "draft": {"$ne": True}, "personal": {"$ne": True},
+            "exam_type": {"$nin": _SYSTEM_TEST_TYPES},
+            "$or": [{"assigned_to": {"$exists": False}}, {"assigned_to": None}, {"assigned_to": {"$size": 0}}]}
+
+
+def _paper_out(t: dict, now: datetime) -> dict:
+    return {"id": t["id"], "title": t.get("title") or "Test paper", "description": t.get("description") or "",
+            "exam": paper_exam(t), "paper_type": paper_type_of(t), "free": paper_is_free(t),
+            "demo": bool(t.get("is_demo")), "subjects": t.get("subjects") or [],
+            "duration_minutes": t.get("duration_minutes") or 0, "total_marks": t.get("total_marks") or 0,
+            "questions": len(t.get("question_ids") or []), "negative_marking": t.get("negative_marking", True),
+            "starts_at": t.get("starts_at"), "ends_at": t.get("ends_at"), "status": paper_status(t, now),
+            "created_at": t.get("created_at")}
+
+
+@api.get("/public/papers")
+async def public_papers(exam: Optional[str] = None, paper_type: Optional[str] = None, free: Optional[bool] = None):
+    """Open test papers for the public 'Test papers' pages: upcoming ones first (by date), then the rest."""
+    proj = {"_id": 0, "id": 1, "title": 1, "description": 1, "exam": 1, "paper_type": 1, "exam_type": 1,
+            "is_free": 1, "is_demo": 1, "subjects": 1, "duration_minutes": 1, "total_marks": 1, "starts_at": 1,
+            "ends_at": 1, "question_ids": 1, "negative_marking": 1, "created_at": 1}
+    docs = await db.tests.find(_public_papers_query(), proj).sort("created_at", -1).to_list(1000)
+    now = datetime.now(timezone.utc)
+    out = [_paper_out(t, now) for t in docs if t.get("question_ids")]
+    if exam:
+        out = [p for p in out if (p["exam"] or "").lower() == exam.lower()]
+    if paper_type:
+        out = [p for p in out if p["paper_type"] == paper_type]
+    if free is not None:
+        out = [p for p in out if p["free"] == free]
+    oldest = datetime.min.replace(tzinfo=timezone.utc)
+
+    def when(p):
+        return _parse_when(p["starts_at"]) or _parse_when(p["created_at"]) or oldest
+    upcoming = sorted([p for p in out if p["status"] == "upcoming"], key=when)
+    rest = sorted([p for p in out if p["status"] != "upcoming"], key=lambda p: (p["status"] == "closed", -when(p).timestamp()))
+    return upcoming + rest
+
+
+@api.get("/public/demo-tests")
+async def public_demo_tests():
+    """The free demo test of each exam (one for JEE, one for NEET)."""
+    docs = await db.tests.find({"is_demo": True, "published": {"$ne": False}},
+                               {"_id": 0, "id": 1, "title": 1, "exam": 1, "subjects": 1, "duration_minutes": 1,
+                                "question_ids": 1}).to_list(20)
+    return [{"id": t["id"], "title": t.get("title"), "exam": paper_exam(t), "subjects": t.get("subjects") or [],
+             "duration_minutes": t.get("duration_minutes") or 0, "questions": len(t.get("question_ids") or [])}
+            for t in docs]
+
+
+_stats_cache: dict = {}
+
+
+@api.get("/public/stats")
+async def public_stats():
+    """Real numbers for the home page (cached for 10 minutes)."""
+    hit = _stats_cache.get("v")
+    if hit and hit[0] is db and _time.time() - hit[1] < 600:
+        return hit[2]
+    base = {"status": "approved", "personal": {"$ne": True}}
+    subjects = {}
+    for s in ("Physics", "Chemistry", "Biology", "Mathematics"):
+        subjects[s] = await db.questions.count_documents({**base, "subject": s})
+    papers = await db.tests.count_documents(_public_papers_query())
+    out = {"questions": await db.questions.count_documents(base), "by_subject": subjects, "papers": papers,
+           "teachers": await db.users.count_documents({"role": "teacher", "faculty.show": True}),
+           "year_1": exam_year(1), "year_2": exam_year(2)}
+    _stats_cache["v"] = (db, _time.time(), out)
+    return out
+
+
+@api.get("/public/exam-years")
+async def public_exam_years():
+    return {"year_1": exam_year(1), "year_2": exam_year(2)}
+
+
+# ---- Teachers' public profiles ----
+class FacultyProfileIn(BaseModel):
+    display_name: Optional[str] = None
+    headline: Optional[str] = None          # e.g. "Physics for NEET & JEE"
+    subjects: Optional[List[str]] = None
+    exams: Optional[List[str]] = None
+    classes: Optional[List[str]] = None
+    qualification: Optional[str] = None
+    experience_years: Optional[int] = None
+    bio: Optional[str] = None
+    achievements: Optional[List[str]] = None
+    photo: Optional[str] = None             # new picture as a data URL, the existing /api/media/ link, or "" to remove
+    show_on_site: Optional[bool] = None     # admin only
+    order: Optional[int] = None             # admin only: position on the Teachers page
+
+
+def _slugify(s: str) -> str:
+    return re.sub(r"[^a-z0-9]+", "-", (s or "").lower()).strip("-")[:48] or "teacher"
+
+
+def _faculty_public(u: dict) -> dict:
+    f = u.get("faculty") or {}
+    name = f.get("display_name") or u.get("name") or "Teacher"
+    return {"id": u["id"], "slug": f.get("slug") or f"{_slugify(name)}-{u['id'][:6]}", "name": name,
+            "headline": f.get("headline") or "", "subjects": f.get("subjects") or [], "exams": f.get("exams") or [],
+            "classes": f.get("classes") or [], "qualification": f.get("qualification") or "",
+            "experience_years": f.get("experience_years"), "bio": f.get("bio") or "",
+            "achievements": f.get("achievements") or [], "photo": f.get("photo") or ""}
+
+
+def _faculty_admin(u: dict) -> dict:
+    f = u.get("faculty") or {}
+    return {**_faculty_public(u), "email": u.get("email"), "account_name": u.get("name"),
+            "show_on_site": bool(f.get("show")), "order": f.get("order", 100), "updated_at": f.get("updated_at")}
+
+
+async def _save_faculty(u: dict, inp: FacultyProfileIn, admin: bool) -> dict:
+    f = dict(u.get("faculty") or {})
+    data = inp.model_dump(exclude_unset=True)
+    for k in ("display_name", "headline", "qualification", "bio"):
+        if k in data and data[k] is not None:
+            f[k] = str(data[k]).strip()[:4000 if k == "bio" else 160]
+    for k in ("subjects", "exams", "classes", "achievements"):
+        if k in data and data[k] is not None:
+            f[k] = [str(x).strip()[:160] for x in data[k] if str(x).strip()][:12]
+    if data.get("experience_years") is not None:
+        f["experience_years"] = max(0, min(60, int(data["experience_years"])))
+    if "photo" in data and data["photo"] is not None:
+        p = data["photo"].strip()
+        if not p:
+            f["photo"] = ""
+        elif p.startswith("data:image/"):
+            from media_store import store_data_url
+            url = store_data_url(p)
+            if not url:
+                raise HTTPException(400, "Photo must be a PNG, JPG or WEBP picture under 8 MB")
+            f["photo"] = url
+        elif p.startswith("/api/media/") or p.startswith("https://"):
+            f["photo"] = p[:500]
+    if admin:
+        if data.get("show_on_site") is not None:
+            f["show"] = bool(data["show_on_site"])
+        if data.get("order") is not None:
+            f["order"] = int(data["order"])
+    f["slug"] = f"{_slugify(f.get('display_name') or u.get('name'))}-{u['id'][:6]}"
+    f["updated_at"] = now_iso()
+    await db.users.update_one({"id": u["id"]}, {"$set": {"faculty": f}})
+    _stats_cache.pop("v", None)
+    return {**u, "faculty": f}
+
+
+@api.get("/public/faculty")
+async def public_faculty():
+    docs = await db.users.find({"role": "teacher", "faculty.show": True}, {"_id": 0, "password": 0}).to_list(500)
+    docs.sort(key=lambda u: ((u.get("faculty") or {}).get("order", 100), _faculty_public(u)["name"].lower()))
+    return [_faculty_public(u) for u in docs]
+
+
+@api.get("/public/faculty/{slug}")
+async def public_faculty_one(slug: str):
+    docs = await db.users.find({"role": "teacher", "faculty.show": True}, {"_id": 0, "password": 0}).to_list(500)
+    for u in docs:
+        p = _faculty_public(u)
+        if slug in (p["slug"], u["id"]):
+            return p
+    raise HTTPException(404, "Teacher not found")
+
+
+@api.get("/teacher/profile")
+async def my_faculty_profile(user: dict = Depends(require_role('teacher'))):
+    u = await db.users.find_one({"id": user["id"]}, {"_id": 0, "password": 0})
+    return _faculty_admin(u)
+
+
+@api.put("/teacher/profile")
+async def update_my_faculty_profile(inp: FacultyProfileIn, user: dict = Depends(require_role('teacher'))):
+    u = await db.users.find_one({"id": user["id"]}, {"_id": 0, "password": 0})
+    return _faculty_admin(await _save_faculty(u, inp, admin=False))
+
+
+@api.get("/admin/faculty")
+async def admin_faculty(user: dict = Depends(require_role('admin'))):
+    docs = await db.users.find({"role": "teacher"}, {"_id": 0, "password": 0}).to_list(1000)
+    out = [_faculty_admin(u) for u in docs]
+    out.sort(key=lambda x: (not x["show_on_site"], x["order"], x["name"].lower()))
+    return out
+
+
+@api.put("/admin/faculty/{uid}")
+async def admin_update_faculty(uid: str, inp: FacultyProfileIn, user: dict = Depends(require_role('admin'))):
+    u = await db.users.find_one({"id": uid, "role": "teacher"}, {"_id": 0, "password": 0})
+    if not u:
+        raise HTTPException(404, "Teacher not found")
+    return _faculty_admin(await _save_faculty(u, inp, admin=True))
+
+
+# ---- Formula charts (free for everyone) ----
+class FormulaChartIn(BaseModel):
+    title: str
+    subject: str
+    student_class: Optional[str] = ""
+    chapter: Optional[str] = ""
+    exam: Optional[str] = ""
+    file: str                                # data URL: PNG / JPG / WEBP picture or a PDF
+
+
+@api.get("/public/formula-charts")
+async def public_formula_charts(subject: Optional[str] = None, student_class: Optional[str] = None):
+    q: dict = {}
+    if subject:
+        q["subject"] = subject
+    if student_class:
+        q["student_class"] = student_class
+    docs = await db.formula_charts.find(q, {"_id": 0}).to_list(2000)
+    docs.sort(key=lambda d: (d.get("subject") or "", d.get("student_class") or "",
+                             taxonomy.chapter_order(d.get("subject") or "", d.get("student_class") or "",
+                                                    d.get("chapter") or ""), d.get("title") or ""))
+    return docs
+
+
+@api.post("/admin/formula-charts")
+async def add_formula_chart(inp: FormulaChartIn, user: dict = Depends(require_role('admin', 'teacher'))):
+    from media_store import store_upload_data_url
+    url, kind = store_upload_data_url(inp.file)
+    if not url:
+        raise HTTPException(400, "Upload a PNG, JPG or WEBP picture, or a PDF under 10 MB")
+    if not inp.title.strip() or inp.subject not in ("Physics", "Chemistry", "Biology", "Mathematics"):
+        raise HTTPException(400, "Give the chart a title and a subject")
+    doc = {"id": new_id(), "title": inp.title.strip()[:160], "subject": inp.subject,
+           "student_class": (inp.student_class or "").strip()[:20], "chapter": (inp.chapter or "").strip()[:160],
+           "exam": (inp.exam or "").strip()[:40], "file_url": url, "kind": kind,
+           "created_by": user["id"], "created_at": now_iso()}
+    await db.formula_charts.insert_one(doc)
+    doc.pop("_id", None)
+    return doc
+
+
+@api.delete("/admin/formula-charts/{cid}")
+async def delete_formula_chart(cid: str, user: dict = Depends(require_role('admin', 'teacher'))):
+    c = await db.formula_charts.find_one({"id": cid}, {"_id": 0})
+    if not c:
+        raise HTTPException(404, "Not found")
+    if user["role"] == "teacher" and c.get("created_by") != user["id"]:
+        raise HTTPException(403, "You can only remove your own charts")
+    await db.formula_charts.delete_one({"id": cid})
+    return {"ok": True}
+
+
 # ---------- Counselling ----------
 class CounsellingIn(BaseModel):
     name: str
     email: EmailStr
     phone: str
     student_class: str = "Class 12"
-    target_year: str = "NEET 2027"
+    target_year: str = ""
     message: str = ""
 
 
@@ -3402,7 +3816,7 @@ async def create_live_class(inp: LiveClassIn, user: dict = Depends(require_role(
     url = (inp.meeting_url or "").strip()
     if inp.provider == "jitsi" and not url:
         room = re.sub(r'[^A-Za-z0-9]', '', (inp.title or "class").title())[:24] or "Class"
-        url = f"https://meet.jit.si/MockTestClub-{room}-{cid[:8]}"
+        url = f"https://meet.jit.si/FNJEE-{room}-{cid[:8]}"
     if inp.provider in ("zoom", "meet", "webinar.gg", "custom") and not url:
         raise HTTPException(400, "A meeting link is required for this provider")
     doc = {
@@ -4676,13 +5090,21 @@ async def ai_fix_status(user: dict = Depends(require_role('admin'))):
     st = await db.settings.find_one({"id": bank_ai_fix.STATUS_ID}, {"_id": 0}) or None
     if st and st.get("state") == "running" and not bank_ai_fix.is_running():
         st["state"] = "stopped"; st["last_error"] = st.get("last_error") or "Server restart ki wajah se ruk gaya. Dobara chalaiye — jahan ruka tha wahin se aage chalega."
+    ck = await db.settings.find_one({"id": bank_ai_fix.STATUS_CHECK_ID}, {"_id": 0}) or None
+    if ck and ck.get("state") == "running" and not bank_ai_fix.is_running():
+        ck["state"] = "stopped"; ck["last_error"] = ck.get("last_error") or "Server restart ki wajah se ruk gaya. Dobara chalaiye — jahan ruka tha wahin se aage chalega."
+    answered = {**base, "type": {"$ne": "subjective"}, "correct.0": {"$exists": True}}
     return {
         "total": await db.questions.count_documents(base),
         "missing_answers": await db.questions.count_documents({**base, **_MISSING_ANS}),
         "picture_missing": await db.questions.count_documents({**base, "tags": "picture-missing"}),
         "ai_unsure": await db.questions.count_documents({**base, "tags": "ai-unsure"}),
         "ai_answered_review": await db.questions.count_documents({**base, "answer_origin": "ai_generated", "status": "review"}),
-        "running": bank_ai_fix.is_running(), "status": st}
+        "ai_mismatch": await db.questions.count_documents({**base, "tags": "ai-mismatch"}),
+        "text_error": await db.questions.count_documents({**base, "tags": "text-error"}),
+        "to_check": await db.questions.count_documents({**answered, "ai_check_at": {"$exists": False}}),
+        "checked": await db.questions.count_documents({**answered, "ai_check_at": {"$exists": True}}),
+        "running": bank_ai_fix.is_running(), "status": st, "check_status": ck}
 
 
 @api.post("/admin/ai-fix/start")
@@ -4693,13 +5115,52 @@ async def ai_fix_start(payload: dict, user: dict = Depends(require_role('admin')
     if not ai_full()["key"]:
         raise HTTPException(400, "AI key set nahi hai (Admin → AI Settings)")
     subject = (payload.get("subject") or "").strip() or None
-    task = asyncio.create_task(bank_ai_fix.run(db, user["email"], subject=subject,
-                                               approve=bool(payload.get("approve")),
-                                               retry_unsure=bool(payload.get("retry_unsure")),
-                                               limit=payload.get("limit")))
+    if payload.get("mode") == "check":
+        # "Find mistakes": re-solve answered questions, flag wrong keys and garbled text (meeting 15 Dec)
+        task = asyncio.create_task(bank_ai_fix.run_check(db, user["email"], subject=subject,
+                                                         apply=bool(payload.get("apply")),
+                                                         recheck=bool(payload.get("recheck")),
+                                                         limit=payload.get("limit")))
+    else:
+        task = asyncio.create_task(bank_ai_fix.run(db, user["email"], subject=subject,
+                                                   approve=bool(payload.get("approve")),
+                                                   retry_unsure=bool(payload.get("retry_unsure")),
+                                                   limit=payload.get("limit")))
     _bg_tasks.add(task); task.add_done_callback(_bg_tasks.discard)
     await asyncio.sleep(0.3)
     return await ai_fix_status(user)
+
+
+@api.post("/questions/{qid}/ai-suggestion")
+async def act_on_ai_suggestion(qid: str, payload: dict, user: dict = Depends(require_role('admin'))):
+    """action=apply: use the AI's answer and/or corrected text, approve the question.
+    action=dismiss: keep the question as it is (it was right) and approve it."""
+    q = await db.questions.find_one({"id": qid}, {"_id": 0})
+    if not q:
+        raise HTTPException(404, "Question not found")
+    sug = q.get("ai_suggestion") or {}
+    action = payload.get("action")
+    if action not in ("apply", "dismiss"):
+        raise HTTPException(400, "action must be apply or dismiss")
+    now = now_iso()
+    s = {"status": "approved", "updated_at": now, "answer_review_required": False}
+    if action == "apply":
+        if not sug:
+            raise HTTPException(400, "No AI suggestion on this question")
+        if sug.get("correct"):
+            s.update(correct=sug["correct"], answer_origin="ai_corrected")
+            if not q.get("correct_before"):
+                s["correct_before"] = q.get("correct")
+            if sug.get("explanation"):
+                s["explanation"] = sug["explanation"]
+        if sug.get("fixed_text"):
+            s["text_before"] = q.get("text")
+            s["text"] = sug["fixed_text"]
+        if not sug.get("correct") and not sug.get("fixed_text"):
+            raise HTTPException(400, "The AI only described a problem here — edit the question by hand")
+    await db.questions.update_one({"id": qid}, {"$set": s, "$unset": {"ai_suggestion": ""},
+                                                "$pull": {"tags": {"$in": ["ai-mismatch", "text-error"]}}})
+    return await db.questions.find_one({"id": qid}, {"_id": 0})
 
 
 @api.post("/admin/ai-fix/stop")
@@ -4713,7 +5174,8 @@ app.include_router(api)
 
 # DigiALM-style CBT examination module (self-contained add-on).
 from cbt import register_cbt
-register_cbt(app, db, get_current_user, require_role, on_submit=after_submit, gate=_student_gate)
+register_cbt(app, db, get_current_user, require_role, on_submit=after_submit, gate=_student_gate,
+             norm_fields=norm_paper_fields)
 
 app.add_middleware(
     CORSMiddleware,
@@ -4836,6 +5298,47 @@ async def _startup():
         log.info(f"CBT demo exam seeded: {await run_cbt_demo_seed(db)}")
     except Exception as e:
         log.warning(f"CBT demo seed skipped: {e}")
+    try:
+        log.info(f"NEET demo test: {await ensure_neet_demo()}")
+    except Exception as e:
+        log.warning(f"NEET demo skipped: {e}")
+
+
+NEET_DEMO_ID = "demo-cbt-neet"
+_DEMO_BAD_TAGS = ["picture-missing", "ai-unsure", "options-missing", "ai-mismatch", "text-error"]
+
+
+async def ensure_neet_demo(database=None) -> str:
+    """Meeting 15 Dec: 'one free demo test — JEE or NEET'. The JEE demo is seeded with fixed questions;
+    the NEET one is built once from clean, approved single-correct questions in the bank (no pictures,
+    nothing flagged). Admin can edit it in CBT Exams like any other paper; it is never rebuilt over edits."""
+    database = database if database is not None else db
+    if await database.tests.find_one({"id": NEET_DEMO_ID}, {"_id": 1}):
+        return "exists"
+    base = {"status": "approved", "personal": {"$ne": True}, "type": {"$in": ["mcq_single", "mcq"]},
+            "correct.0": {"$exists": True}, "image_url": {"$in": [None, ""]}, "tags": {"$nin": _DEMO_BAD_TAGS},
+            "text": {"$not": re.compile(r"!\[|data:image")}}
+    sections, qids, total = [], [], 0.0
+    for subject, n in (("Physics", 10), ("Chemistry", 10), ("Biology", 25)):
+        docs = await database.questions.aggregate([
+            {"$match": {**base, "subject": subject}}, {"$sample": {"size": n}},
+            {"$project": {"_id": 0, "id": 1, "marks": 1}}]).to_list(n)
+        if len(docs) < n:
+            return f"skipped: only {len(docs)} clean {subject} questions"
+        sections.append({"name": subject, "question_ids": [d["id"] for d in docs]})
+        qids += [d["id"] for d in docs]
+        total += sum(float(d.get("marks", 4) or 4) for d in docs)
+    await database.tests.insert_one({
+        "id": NEET_DEMO_ID, "title": "NEET (UG) — Free Demo Test", "exam_type": "full_mock", "exam": "NEET",
+        "paper_type": "full_length", "is_free": True, "is_demo": True, "published": True,
+        "description": "A short NEET demo in the official computer-based-test (CBT) interface: 45 questions, 45 minutes.",
+        "subjects": ["Physics", "Chemistry", "Biology"], "duration_minutes": 45, "total_marks": total,
+        "negative_marking": True, "shuffle_questions": False, "shuffle_options": False, "show_solutions_after": True,
+        "assigned_to": [], "sections": sections, "question_ids": qids, "created_by_role": "system",
+        "instructions_en": "45 questions (Physics 10, Chemistry 10, Biology 25) in 45 minutes. +4 for a correct answer, "
+                           "-1 for a wrong one. Only answers you SAVE are counted.",
+        "created_at": now_iso()})
+    return "created"
 
 
 @app.on_event("shutdown")

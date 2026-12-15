@@ -95,7 +95,7 @@ export default function Login() {
             </TabsContent>
           </Tabs>
           <div className="mt-6 text-sm text-muted-foreground">
-            New here? <Link to="/signup" className="text-primary font-medium hover:underline">Create an account</Link>
+            New here? <Link to={next ? `/signup?next=${encodeURIComponent(next)}` : "/signup"} className="text-primary font-medium hover:underline">Create an account</Link>
           </div>
           <div className="mt-4 flex flex-wrap gap-x-4 gap-y-1 text-xs text-muted-foreground" data-testid="login-legal">
             <Link to="/privacy" className="hover:underline">Privacy policy</Link>

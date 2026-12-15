@@ -2,6 +2,7 @@
 @import url("https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap");
 @import url("https://api.fontshare.com/v2/css?f[]=clash-display@400,500,600,700&f[]=satoshi@400,500,700,900&display=swap");
 @import url("https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;700&display=swap");
+@import url("https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,500..800&family=Mukta:wght@400;500;600;700&display=swap");
 
 @tailwind base;
 @tailwind components;
@@ -99,79 +100,90 @@ h1, h2, h3, h4, h5, h6, .font-display {
 .en-scroll::-webkit-scrollbar-thumb { background: hsl(var(--border)); border-radius: 4px; }
 
 /* ============================================================
-   MARKETING LANDING — "Neo-Athletic Academic" scoped styles
-   Scoped under .mkt so the app portals stay on the base theme.
+   PUBLIC WEBSITE (meeting 15 Dec redesign) — scoped under .mkt
+   Brand: the logo's blue / navy / sky on white. The NTA exam-screen palette colours
+   (answered / not answered / marked / not visited) are used only where they mean that.
    ============================================================ */
 .mkt {
-  --ink: #09090B;
-  --cream: #FAF7F2;
-  --volt: #0A66C2;
-  --volt-dark: #004182;
+  --ink: #0A2250;          /* logo navy — headings */
+  --text: #33415C;         /* body copy */
+  --muted: #64718A;
+  --blue: #0054CE;         /* logo blue — actions, links */
+  --blue-dark: #003FA0;
+  --sky: #00B3FE;          /* logo sky — graphic accent */
+  --mist: #EEF4FC;         /* quiet surface */
+  --line: #D9E2EF;
+  --amber: #F4B840;        /* exam-hall banner yellow — "Free" */
+  --q-ans: #1FA463;        /* CBT palette: answered */
+  --q-not: #E8542F;        /* not answered */
+  --q-mark: #7B4FD0;       /* marked for review */
+  --q-new: #E3E8F0;        /* not visited */
+  /* older pages still use these names */
+  --cream: #FFFFFF;
+  --volt: var(--blue);
+  --volt-dark: var(--blue-dark);
   --indigo: #4338CA;
-  --slate: #0F172A;
-  font-family: "Plus Jakarta Sans", "Satoshi", ui-sans-serif, system-ui, sans-serif;
-  background: var(--cream);
-  color: var(--ink);
+  --slate: var(--ink);
+  --primary: 215 100% 40%;               /* shadcn buttons / text-primary on older pages → logo blue */
+  --primary-foreground: 0 0% 100%;
+  --ring: 199 100% 50%;
+  font-family: "Mukta", ui-sans-serif, system-ui, sans-serif;
+  font-size: 17px;
+  line-height: 1.6;
+  background: #fff;
+  color: var(--text);
   overflow-x: hidden;
 }
-.mkt-display { font-family: "Plus Jakarta Sans", "Outfit", sans-serif; letter-spacing: -0.02em; }
-.mkt-mono { font-family: "JetBrains Mono", ui-monospace, monospace; }
-
-/* Technical grid backdrop */
-.mkt-grid {
-  background-image:
-    linear-gradient(rgba(9,9,11,0.06) 1px, transparent 1px),
-    linear-gradient(90deg, rgba(9,9,11,0.06) 1px, transparent 1px);
-  background-size: 48px 48px;
-  -webkit-mask-image: radial-gradient(ellipse 80% 60% at 50% 0%, #000 40%, transparent 100%);
-          mask-image: radial-gradient(ellipse 80% 60% at 50% 0%, #000 40%, transparent 100%);
+.mkt h1, .mkt h2, .mkt h3, .mkt h4, .mkt .font-display, .mkt-display {
+  font-family: "Bricolage Grotesque", "Mukta", sans-serif;
+  color: var(--ink);
+  letter-spacing: -0.02em;
+  font-optical-sizing: auto;
 }
+.mkt .text-muted-foreground { color: var(--muted); }
+.mkt-mono { font-family: "Mukta", ui-sans-serif, sans-serif; letter-spacing: 0 !important; text-transform: none !important; }
+.mkt-grid { background: none; }
 
-/* Brutalist card: flat + crisp 1px border + hard offset shadow on hover */
+/* Quiet card: hairline border, no hard shadows */
 .mkt-card {
   background: #fff;
-  border: 1.5px solid var(--ink);
-  border-radius: 18px;
-  box-shadow: 0 0 0 0 rgba(9,9,11,1);
-  transition: transform .22s cubic-bezier(.34,1.56,.64,1), box-shadow .22s ease;
+  border: 1px solid var(--line);
+  border-radius: 16px;
 }
-.mkt-card-hover:hover {
-  transform: translate(-4px, -4px);
-  box-shadow: 6px 6px 0 0 var(--ink);
-}
-.mkt-card-volt:hover { box-shadow: 6px 6px 0 0 var(--volt); }
+.mkt-card-hover { transition: border-color .2s ease, box-shadow .2s ease; }
+.mkt-card-hover:hover, .mkt-card-volt:hover { border-color: #b8c8e2; box-shadow: 0 10px 30px -18px rgba(10,34,80,.35); }
 
-/* Pills */
 .mkt-btn-primary {
-  background: #0A66C2; color: #fff; border-radius: 9999px;
-  box-shadow: 0 6px 20px -4px rgba(10,102,194,0.5);
-  transition: transform .18s ease, box-shadow .18s ease, background .18s ease;
+  background: var(--blue); color: #fff; border-radius: 12px;
+  transition: background .18s ease;
 }
-.mkt-btn-primary:hover { background: #004182; transform: scale(1.04); }
-.mkt-btn-primary:active { transform: scale(.97); }
+.mkt-btn-primary:hover { background: var(--blue-dark); }
+.mkt-btn-quiet {
+  border: 1px solid var(--line); color: var(--ink); background: #fff; border-radius: 12px;
+  transition: border-color .18s ease, background .18s ease;
+}
+.mkt-btn-quiet:hover { border-color: var(--blue); background: var(--mist); }
+.mkt a:focus-visible, .mkt button:focus-visible, .mkt [role="tab"]:focus-visible {
+  outline: 3px solid var(--sky); outline-offset: 2px; border-radius: 10px;
+}
 
-/* Marquee */
+.mkt-free {
+  display: inline-flex; align-items: center; gap: .3rem;
+  background: #FFF4D6; color: #7A5200; border: 1px solid #F2D58C;
+  border-radius: 999px; padding: 0 .6rem; font-size: .8rem; font-weight: 600; line-height: 1.6rem;
+}
+
+/* Marquee (still used by an older page) */
 @keyframes mkt-marquee { from { transform: translateX(0); } to { transform: translateX(-50%); } }
 .mkt-marquee-track { display: flex; width: max-content; animation: mkt-marquee 26s linear infinite; }
 .mkt-marquee:hover .mkt-marquee-track { animation-play-state: paused; }
+.mkt-blob { display: none; }
 
-/* Aurora blob */
-@keyframes mkt-drift {
-  0%,100% { transform: translate(0,0) scale(1); }
-  50% { transform: translate(20px,-24px) scale(1.08); }
-}
-.mkt-blob { filter: blur(60px); animation: mkt-drift 12s ease-in-out infinite; }
-
-/* Underline sweep for links */
-.mkt-link { position: relative; }
-.mkt-link::after {
-  content: ""; position: absolute; left: 0; bottom: -2px; height: 2px; width: 100%;
-  background: #0A66C2; transform: scaleX(0); transform-origin: left; transition: transform .25s ease;
-}
-.mkt-link:hover::after { transform: scaleX(1); }
+.mkt-link { text-decoration: underline; text-decoration-color: transparent; text-underline-offset: 3px; transition: text-decoration-color .2s ease; }
+.mkt-link:hover { text-decoration-color: currentColor; }
 
 @media (prefers-reduced-motion: reduce) {
-  .mkt-marquee-track, .mkt-blob { animation: none !important; }
+  .mkt-marquee-track { animation: none !important; }
 }
 
 /* Android / iOS app (and installed PWA): full-screen exam pages have their own top bar, keep it clear
