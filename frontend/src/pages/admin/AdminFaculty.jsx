@@ -20,7 +20,7 @@ export default function AdminFaculty() {
     <div data-testid="admin-faculty-page" className="space-y-6">
       <div>
         <h1 className="font-display font-bold text-3xl tracking-tight">Teachers on the website</h1>
-        <p className="text-muted-foreground mt-1">Each teacher fills in their own profile (Teacher panel → My profile). Check it, then turn on "Show on the website".</p>
+        <p className="text-muted-foreground mt-1">Teachers with a login fill in their own profile (Teacher panel → My profile). Check it, add a photo if needed, then turn on "Show on the website".</p>
       </div>
       {list === null ? <div className="text-muted-foreground">Loading…</div> : list.length === 0 ? (
         <Card className="p-6 text-muted-foreground">No teacher accounts yet. Create one on the Teachers page first.</Card>
@@ -32,7 +32,7 @@ export default function AdminFaculty() {
                 : <div className="h-16 w-16 rounded-full bg-muted grid place-items-center font-semibold shrink-0">{(t.name || "?").slice(0, 1)}</div>}
               <div className="min-w-0 flex-1">
                 <div className="font-semibold truncate">{t.name}</div>
-                <div className="text-xs text-muted-foreground truncate">{t.email}</div>
+                <div className="text-xs text-muted-foreground truncate">{t.has_login ? t.email : "Website profile — no login account"}</div>
                 <div className="text-sm mt-1 truncate">{t.headline || t.subjects.join(", ") || <span className="text-muted-foreground">Profile not filled in yet</span>}</div>
                 <div className="mt-3 flex items-center gap-2">
                   {t.show_on_site ? <Badge className="rounded-full bg-emerald-600">On the website</Badge> : <Badge variant="secondary" className="rounded-full">Hidden</Badge>}
@@ -47,7 +47,7 @@ export default function AdminFaculty() {
         <DialogContent className="max-w-3xl w-[calc(100%-1.5rem)] max-h-[90vh] overflow-y-auto">
           <DialogHeader>
             <DialogTitle>{edit?.name}</DialogTitle>
-            <DialogDescription>Public profile for {edit?.email}</DialogDescription>
+            <DialogDescription>{edit?.has_login ? `Public profile for ${edit?.email}` : "Website profile (this teacher has no login account)"}</DialogDescription>
           </DialogHeader>
           {edit && <FacultyProfileForm admin initial={edit} onSave={async (body) => {
             const r = await api.put(`/admin/faculty/${edit.id}`, body);

@@ -1,13 +1,15 @@
 // Site-wide facts for the public pages (meeting 15 Dec).
 
-// Contact — fnjee.com email and the support / WhatsApp number.
+// Contact — fnjee.com email and the call / WhatsApp number.
 export const CONTACT = {
-  phone: "+91 97116 23561",
-  phoneHref: "tel:+919711623561",
-  whatsappHref: "https://wa.me/919711623561",
+  phone: "+91 93183 52433",
+  phoneHref: "tel:+919318352433",
+  whatsappHref: "https://wa.me/919318352433",
   email: "support@fnjee.com",
   emailHref: "mailto:support@fnjee.com",
+  playHref: "https://play.google.com/store/apps/details?id=com.fnjee.app",
 };
+export const whatsappLink = (text) => `${CONTACT.whatsappHref}?text=${encodeURIComponent(text)}`;
 
 // The NEET / JEE sitting a batch aims at, worked out from today so years change by themselves.
 // NEET is in May and JEE finishes by June: from June the next sitting is next year.

@@ -18,6 +18,7 @@ import FreeResources from "@/pages/marketing/FreeResources";
 import StudentFormulaCharts from "@/pages/student/StudentFormulaCharts";
 import TeacherProfile from "@/pages/teacher/TeacherProfile";
 import AdminFaculty from "@/pages/admin/AdminFaculty";
+import AdminCallbacks from "@/pages/admin/AdminCallbacks";
 import AdminFormulaCharts from "@/pages/admin/AdminFormulaCharts";
 import { PrivacyPolicy, TermsOfUse, DeleteAccount } from "@/pages/Legal";
 import DPP from "@/pages/student/DPP";
@@ -145,6 +146,7 @@ export default function App() {
             <Route path="grading" element={<ManualGrader />} />
             <Route path="teachers" element={<TeacherPermissions />} />
             <Route path="faculty" element={<AdminFaculty />} />
+            <Route path="enquiries" element={<AdminCallbacks />} />
             <Route path="formula-charts" element={<AdminFormulaCharts />} />
             <Route path="analytics" element={<AdminAnalytics />} />
             <Route path="system" element={<SystemErrors />} />

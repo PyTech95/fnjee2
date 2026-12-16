@@ -4,7 +4,7 @@ import { useSEO } from "@/lib/useSEO";
 import { api } from "@/lib/api";
 import { useAuth } from "@/contexts/AuthContext";
 import { EXAMS, PAPER_TYPES, examSlug, examFromSlug } from "@/lib/site";
-import { ScheduleRow } from "./MarketingHome";
+import { ScheduleRow, PageHero } from "@/components/site/shared";
 import { X } from "lucide-react";
 
 const ORIGIN = "https://fnjee.com";
@@ -51,11 +51,10 @@ export default function TestPapers() {
   const chip = (on) => `rounded-xl px-4 py-2 text-[15px] font-semibold border transition-colors ${on ? "bg-[var(--ink)] border-[var(--ink)] text-white" : "bg-white border-[var(--line)] text-[var(--ink)] hover:border-[var(--blue)]"}`;
 
   return (
-    <div data-testid="test-papers-page" className="max-w-6xl mx-auto px-4 sm:px-6 py-12 lg:py-16">
-      <h1 className="font-extrabold text-4xl sm:text-5xl">Test papers</h1>
-      <p className="mt-3 text-lg max-w-2xl">Every paper opens on its date and time (Indian time) and runs on the computer-based-test screen. Results and solutions come straight after you submit.</p>
-
-      <div className="mt-8 space-y-3" data-testid="paper-filters">
+    <div data-testid="test-papers-page">
+      <PageHero title="Test papers">Every paper opens on its date and time (Indian time) and runs on the computer-based-test screen. Results and solutions come straight after you submit.</PageHero>
+      <div className="max-w-6xl mx-auto px-4 sm:px-6 py-10 lg:py-12">
+      <div className="space-y-3" data-testid="paper-filters">
         <div className="flex flex-wrap gap-2" role="group" aria-label="Exam">
           <button type="button" className={chip(!exam)} onClick={() => set("exam", "")}>All exams</button>
           {EXAMS.map((e) => (
@@ -101,6 +100,7 @@ export default function TestPapers() {
             </ul>
           </section>
         ))}
+      </div>
       </div>
     </div>
   );

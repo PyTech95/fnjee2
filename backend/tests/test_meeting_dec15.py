@@ -47,6 +47,7 @@ def env(tmp_path, monkeypatch):
     monkeypatch.setattr(media_store, "MEDIA_DIR", tmp_path)
     server.db = mongomock_motor.AsyncMongoMockClient()["fnjee_dec15"]
     server._courses_checked = None
+    server._site_teachers_checked = None
     server._stats_cache.clear()
     me = {"user": ADMIN}
 
@@ -193,19 +194,20 @@ def test_teacher_profile_flow(env):
         assert r.status_code == 200
         me = r.json()
         assert me["show_on_site"] is False and me["photo"].startswith("/api/media/") and me["name"] == "Dr. Anita Sharma"
-        assert (await as_(STUDENT).get("/api/public/faculty")).json() == []
+        seeded = [p["name"] for p in (await as_(STUDENT).get("/api/public/faculty")).json()]
+        assert seeded == ["SR Sir (S. Ranjan)", "Satyakam Sir"]      # website teachers; the account is still hidden
 
         r = await as_(ADMIN).put("/api/admin/faculty/teach-1", json={"show_on_site": True, "order": 1})
         assert r.json()["show_on_site"] is True
         pub = (await as_(STUDENT).get("/api/public/faculty")).json()
-        assert [p["name"] for p in pub] == ["Dr. Anita Sharma"]
+        assert [p["name"] for p in pub] == ["Dr. Anita Sharma", "SR Sir (S. Ranjan)", "Satyakam Sir"]
         assert "email" not in pub[0] and "password" not in json.dumps(pub)
         one = (await as_(STUDENT).get(f"/api/public/faculty/{pub[0]['slug']}")).json()
         assert one["experience_years"] == 12 and one["subjects"] == ["Physics"]
         assert (await as_(STUDENT).get("/api/public/faculty/teach-2")).status_code == 404
         assert (await as_(STUDENT).get("/api/admin/faculty")).status_code == 403
-        assert len((await as_(ADMIN).get("/api/admin/faculty")).json()) == 2
-        assert (await as_(STUDENT).get("/api/public/stats")).json()["teachers"] == 1
+        assert len((await as_(ADMIN).get("/api/admin/faculty")).json()) == 4
+        assert (await as_(STUDENT).get("/api/public/stats")).json()["teachers"] == 3
     asyncio.run(run())
 
 
@@ -376,4 +378,54 @@ def test_closing_time_blocks_new_attempts_but_not_a_running_one(env):
         assert r.status_code == 400 and "closed" in r.json()["detail"]
         r = await as_(other).post("/api/attempts/start", json={"test_id": t["id"]})
         assert r.status_code == 400 and "closed" in r.json()["detail"]
+    asyncio.run(run())
+
+
+def test_website_teachers_are_seeded_once_and_admin_can_edit(env):
+    server, as_ = env
+
+    async def run():
+        pub = (await as_(STUDENT).get("/api/public/faculty")).json()
+        sr, sat = pub
+        assert sr["slug"] == "sr-sir" and sr["subjects"] == ["Physics"] and sr["website"] == "https://physicsteach.com"
+        assert sr["teaching_since"] == 2007 and sr["experience_years"] == datetime.now(server.IST).year - 2007
+        assert sat["slug"] == "satyakam-sir" and sat["photo"].startswith("https://chemistrylearning.in/")
+        assert (await as_(STUDENT).get("/api/public/faculty/sr-sir")).json()["qualification"] == "IIT (ISM) Dhanbad, 2006"
+
+        rows = (await as_(ADMIN).get("/api/admin/faculty")).json()
+        assert all(r["has_login"] is False for r in rows) and len(rows) == 2
+        r = await as_(ADMIN).put("/api/admin/faculty/site-sr-sir", json={
+            "headline": "Physics, the board way", "photo": PNG, "website": "javascript:alert(1)", "teaching_since": 2010})
+        d = r.json()
+        assert d["headline"] == "Physics, the board way" and d["photo"].startswith("/api/media/")
+        assert d["website"] == "" and d["slug"] == "sr-sir" and d["teaching_since"] == 2010
+        # a restart (seed runs again) keeps the admin's edit
+        server._site_teachers_checked = None
+        again = (await as_(STUDENT).get("/api/public/faculty/sr-sir")).json()
+        assert again["headline"] == "Physics, the board way" and again["experience_years"] == datetime.now(server.IST).year - 2010
+        # hiding one removes it from the website
+        await as_(ADMIN).put("/api/admin/faculty/site-satyakam-sir", json={"show_on_site": False})
+        assert [p["slug"] for p in (await as_(STUDENT).get("/api/public/faculty")).json()] == ["sr-sir"]
+        assert (await as_(STUDENT).get("/api/public/faculty/satyakam-sir")).status_code == 404
+        assert (await as_(STUDENT).put("/api/admin/faculty/site-sr-sir", json={"headline": "x"})).status_code == 403
+    asyncio.run(run())
+
+
+def test_callback_request_is_validated_saved_and_admin_only(env):
+    server, as_ = env
+
+    async def run():
+        c = as_(STUDENT)
+        assert (await c.post("/api/public/callback", json={"name": "A", "phone": "9318352433"})).status_code == 400
+        assert (await c.post("/api/public/callback", json={"name": "Riya", "phone": "12345"})).status_code == 400
+        r = await c.post("/api/public/callback", json={"name": "  Riya   Sharma ", "phone": "+91 93183-52433",
+                                                       "student_class": "Class 11", "exam": "NEET"})
+        assert r.status_code == 200 and r.json() == {"ok": True}
+        assert (await c.get("/api/admin/callbacks")).status_code == 403
+        rows = (await as_(ADMIN).get("/api/admin/callbacks")).json()
+        assert len(rows) == 1 and rows[0]["name"] == "Riya Sharma" and rows[0]["phone"] == "9318352433"
+        assert rows[0]["status"] == "new" and rows[0]["exam"] == "NEET"
+        assert (await as_(ADMIN).put(f"/api/admin/callbacks/{rows[0]['id']}", json={"status": "called"})).status_code == 200
+        assert (await as_(ADMIN).get("/api/admin/callbacks")).json()[0]["status"] == "called"
+        assert (await as_(ADMIN).put(f"/api/admin/callbacks/{rows[0]['id']}", json={"status": "junk"})).status_code == 400
     asyncio.run(run())

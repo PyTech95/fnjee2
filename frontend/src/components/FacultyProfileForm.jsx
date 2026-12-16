@@ -26,7 +26,8 @@ export default function FacultyProfileForm({ initial, onSave, admin = false }) {
     setF({
       display_name: initial.name || "", headline: initial.headline || "", subjects: initial.subjects || [],
       exams: initial.exams || [], classes: initial.classes || [], qualification: initial.qualification || "",
-      experience_years: initial.experience_years ?? "", bio: initial.bio || "",
+      experience_years: initial.experience_years_set ?? (initial.teaching_since ? "" : initial.experience_years ?? ""), bio: initial.bio || "",
+      website: initial.website || "", teaching_since: initial.teaching_since ?? "", location: initial.location || "",
       achievements: (initial.achievements || []).join("\n"), photo: initial.photo || "",
       show_on_site: !!initial.show_on_site, order: initial.order ?? 100,
     });
@@ -50,12 +51,15 @@ export default function FacultyProfileForm({ initial, onSave, admin = false }) {
 
   const save = async () => {
     if (!f.display_name.trim()) return toast.error("Add the name to show on the website");
+    if (f.website.trim() && !/^https:\/\/\S+\.\S+/.test(f.website.trim())) return toast.error("The website link must start with https://");
     setBusy(true);
     try {
       const body = {
         display_name: f.display_name, headline: f.headline, subjects: f.subjects, exams: f.exams, classes: f.classes,
         qualification: f.qualification, bio: f.bio,
         experience_years: f.experience_years === "" ? null : Number(f.experience_years),
+        website: f.website.trim(), location: f.location,
+        teaching_since: f.teaching_since === "" ? null : Number(f.teaching_since),
         achievements: f.achievements.split("\n").map((x) => x.trim()).filter(Boolean),
         photo: f.photo,
       };
@@ -95,7 +99,12 @@ export default function FacultyProfileForm({ initial, onSave, admin = false }) {
         <div><Label htmlFor="fp-name">Name on the website</Label><Input id="fp-name" data-testid="faculty-name" value={f.display_name} onChange={(e) => upd("display_name", e.target.value)} placeholder="e.g. Dr. Anita Sharma" /></div>
         <div><Label htmlFor="fp-head">One line about you</Label><Input id="fp-head" data-testid="faculty-headline" value={f.headline} onChange={(e) => upd("headline", e.target.value)} placeholder="e.g. Physics for NEET and JEE, 12 years in Kota" maxLength={160} /></div>
         <div><Label htmlFor="fp-q">Qualification</Label><Input id="fp-q" value={f.qualification} onChange={(e) => upd("qualification", e.target.value)} placeholder="e.g. M.Sc. Physics, IIT Delhi" /></div>
-        <div><Label htmlFor="fp-x">Years of teaching</Label><Input id="fp-x" type="number" min="0" max="60" value={f.experience_years} onChange={(e) => upd("experience_years", e.target.value)} /></div>
+        <div className="grid grid-cols-2 gap-3">
+          <div><Label htmlFor="fp-since">Teaching since (year)</Label><Input id="fp-since" type="number" min="1951" max={new Date().getFullYear()} placeholder="e.g. 2007" value={f.teaching_since} onChange={(e) => upd("teaching_since", e.target.value)} /></div>
+          <div><Label htmlFor="fp-x">Years of teaching</Label><Input id="fp-x" type="number" min="0" max="60" disabled={f.teaching_since !== ""} placeholder={f.teaching_since !== "" ? "worked out" : ""} value={f.teaching_since !== "" ? "" : f.experience_years} onChange={(e) => upd("experience_years", e.target.value)} /></div>
+        </div>
+        <div><Label htmlFor="fp-loc">Teaches from</Label><Input id="fp-loc" value={f.location} onChange={(e) => upd("location", e.target.value)} placeholder="e.g. Patna · live online across India" /></div>
+        <div><Label htmlFor="fp-web">Own website <span className="font-normal text-muted-foreground">(optional)</span></Label><Input id="fp-web" data-testid="faculty-website" value={f.website} onChange={(e) => upd("website", e.target.value)} placeholder="https://" inputMode="url" /></div>
       </div>
       <div><Label>Subjects</Label>{chips("subjects", SUBJECTS)}</div>
       <div><Label>Exams</Label>{chips("exams", EXAMS)}</div>

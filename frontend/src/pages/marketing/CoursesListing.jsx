@@ -3,6 +3,7 @@ import { Link, useSearchParams } from "react-router-dom";
 import { api } from "@/lib/api";
 import { useSEO } from "@/lib/useSEO";
 import { examYear } from "@/lib/site";
+import { PageHero } from "@/components/site/shared";
 import { CheckCircle2 } from "lucide-react";
 
 const CLASSES = [
@@ -37,11 +38,10 @@ export default function CoursesListing() {
   const chip = (on) => `rounded-xl px-4 py-2 text-[15px] font-semibold border transition-colors ${on ? "bg-[var(--ink)] border-[var(--ink)] text-white" : "bg-white border-[var(--line)] text-[var(--ink)] hover:border-[var(--blue)]"}`;
 
   return (
-    <div data-testid="courses-listing-page" className="max-w-7xl mx-auto px-4 sm:px-6 py-12 lg:py-16">
-      <h1 className="font-extrabold text-4xl sm:text-5xl">Courses</h1>
-      <p className="mt-3 text-lg max-w-2xl">Every course runs on the computer-based-test screen and includes the scheduled test papers, DPPs and solutions for its exam.</p>
-
-      <div className="mt-8 space-y-3" data-testid="courses-tabs">
+    <div data-testid="courses-listing-page">
+      <PageHero title="Courses">Every course runs on the computer-based-test screen and includes the scheduled test papers, DPPs and solutions for its exam.</PageHero>
+      <div className="max-w-7xl mx-auto px-4 sm:px-6 py-10 lg:py-12">
+      <div className="space-y-3" data-testid="courses-tabs">
         <div className="flex flex-wrap gap-2" role="group" aria-label="Class">
           <button type="button" className={chip(!cls && !target)} onClick={() => setParams({}, { replace: true })}>All courses</button>
           {CLASSES.map(([v, l]) => (
@@ -60,7 +60,7 @@ export default function CoursesListing() {
       {courses === null ? <div className="h-60" /> : (
         <ul className="mt-10 grid md:grid-cols-2 lg:grid-cols-3 gap-5">
           {shown.map((c) => (
-            <li key={c.slug} data-testid={`course-card-${c.slug}`} className="rounded-2xl border border-[var(--line)] p-6 flex flex-col">
+            <li key={c.slug} data-testid={`course-card-${c.slug}`} className="rounded-2xl border border-[var(--line)] bg-white p-6 flex flex-col mkt-lift">
               <div className="flex flex-wrap items-center gap-2 text-[14px] font-semibold">
                 <span className="rounded-lg bg-[var(--mist)] px-2.5 py-1 text-[var(--ink)]">{c.target}</span>
                 <span className="text-[var(--muted)]">{c.kind}</span>
@@ -87,6 +87,7 @@ export default function CoursesListing() {
           {shown.length === 0 && <li className="text-[var(--muted)]">No courses here yet.</li>}
         </ul>
       )}
+      </div>
     </div>
   );
 }

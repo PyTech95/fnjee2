@@ -21,10 +21,11 @@ export function Reveal({ children, delay = 0, y = 24, className, as = "div", ...
 }
 
 export function Stagger({ children, className, delay = 0, gap = 0.08, ...rest }) {
+  const reduce = useReducedMotion();
   return (
     <motion.div
       className={className}
-      initial="hidden"
+      initial={reduce ? "show" : "hidden"}
       whileInView="show"
       viewport={{ once: true, margin: "-60px" }}
       variants={{ hidden: {}, show: { transition: { staggerChildren: gap, delayChildren: delay } } }}

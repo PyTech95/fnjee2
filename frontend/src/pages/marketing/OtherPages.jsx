@@ -5,6 +5,7 @@ import { Badge } from "@/components/ui/badge";
 import { Accordion, AccordionItem, AccordionTrigger, AccordionContent } from "@/components/ui/accordion";
 import { useSEO } from "@/lib/useSEO";
 import { CONTACT, examYear } from "@/lib/site";
+import { PageHero } from "@/components/site/shared";
 import { TESTIMONIALS } from "@/lib/marketingData";
 import { CheckCircle2, Clock, BarChart3, Brain, BookOpen, Zap, Shield, Award, Sparkles } from "lucide-react";
 
@@ -222,10 +223,10 @@ export function Contact() {
     { label: "Email", value: CONTACT.email, href: CONTACT.emailHref, note: "For account, payment and partnership questions" },
   ];
   return (
-    <div data-testid="contact-page" className="max-w-4xl mx-auto px-4 sm:px-6 py-12 lg:py-16">
-      <h1 className="font-extrabold text-4xl sm:text-5xl">Contact us</h1>
-      <p className="mt-3 text-lg max-w-xl">Questions about a test paper, a course, a teacher or your account — we usually reply within a day.</p>
-      <ul className="mt-10 divide-y divide-[var(--line)] border-y border-[var(--line)]" data-testid="contact-list">
+    <div data-testid="contact-page">
+      <PageHero title="Contact us">Questions about a test paper, a course, a teacher or your account — call, WhatsApp or email us.</PageHero>
+      <div className="max-w-4xl mx-auto px-4 sm:px-6 py-10 lg:py-12">
+      <ul className="divide-y divide-[var(--line)] border-y border-[var(--line)]" data-testid="contact-list">
         {rows.map((r) => (
           <li key={r.label} className="py-5 grid sm:grid-cols-[160px_1fr] gap-1 sm:gap-6 items-baseline">
             <div className="font-semibold text-[var(--muted)]">{r.label}</div>
@@ -244,6 +245,7 @@ export function Contact() {
           <li>A paper didn't open at its time? Refresh the page; papers open at the time shown in Indian time.</li>
           <li>Refund request? Email {CONTACT.email} with your registered email and the course name.</li>
         </ul>
+      </div>
       </div>
     </div>
   );
