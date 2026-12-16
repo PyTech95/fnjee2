@@ -6,6 +6,7 @@ import { Badge } from "@/components/ui/badge";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { toast } from "sonner";
+import MathText from "@/components/MathText";
 import { CheckCircle2, Award, Image as ImageIcon, MessageSquare, Clock, User as UserIcon } from "lucide-react";
 
 const RUBRIC_PRESETS = [
@@ -102,8 +103,15 @@ export default function ManualGrader() {
 
             <div className="mt-6">
               <div className="text-xs font-bold uppercase tracking-[0.2em] text-muted-foreground mb-2">Question</div>
-              <div className="text-base leading-relaxed">{selected.question_text}</div>
+              <div className="text-base leading-relaxed"><MathText>{selected.question_text}</MathText></div>
             </div>
+
+            {selected.model_answer && (
+              <details className="mt-4 rounded-xl border border-emerald-300/60 bg-emerald-50/50 p-4" data-testid="grader-model-answer">
+                <summary className="cursor-pointer text-sm font-semibold text-emerald-800">Model answer (only you see this)</summary>
+                <div className="mt-2 text-sm leading-relaxed"><MathText>{selected.model_answer}</MathText></div>
+              </details>
+            )}
 
             {selected.user_answer?.[0] && (
               <div className="mt-6">

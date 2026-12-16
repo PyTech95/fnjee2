@@ -157,6 +157,7 @@ def register_cbt(app, db, get_current_user, require_role, on_submit=None, gate=N
                     {"test_id": tid, "user_id": user["id"], "status": "submitted"}, {"_id": 1}):
                 raise HTTPException(403, why)
         qmap, order = await _load_test_questions(test)
+        written = any(q.get("type") == "subjective" for q in qmap.values())
 
         # Group dynamically: subject -> section -> [qid].
         # Prefer the exam's declared section structure (test.sections) so admins
@@ -220,6 +221,8 @@ def register_cbt(app, db, get_current_user, require_role, on_submit=None, gate=N
                 "negative_marking": test.get("negative_marking", True),
                 "instructions_en": test.get("instructions_en") or test.get("description") or "",
                 "instructions_hi": test.get("instructions_hi") or "",
+                # written (subjective) answers are typed or photographed on the classic exam screen
+                "written": written,
             },
             "subjects": subjects,
             "questions": questions_out,
@@ -241,6 +244,11 @@ def register_cbt(app, db, get_current_user, require_role, on_submit=None, gate=N
             if why and not await db.cbt_attempts.find_one(
                     {"test_id": inp.test_id, "user_id": user["id"], "status": "in_progress"}, {"_id": 1}):
                 raise HTTPException(400, why)
+
+        # A paper with written (subjective) questions is taken on the classic exam screen, which has the
+        # answer box and photo upload and sends the answers to a teacher for marking.
+        if await db.questions.find_one({"id": {"$in": test.get("question_ids") or []}, "type": "subjective"}, {"_id": 1}):
+            raise HTTPException(409, "written_paper")
 
         # Demo exam: always let the candidate retake it — clear any prior
         # attempt/responses for this user so /demo can be experienced repeatedly.

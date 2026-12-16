@@ -400,7 +400,7 @@ export default function Result() {
                       <Badge variant="secondary" className="rounded-full">Q{i+1}</Badge>
                       {q && <Badge variant="outline" className="rounded-full">{q.subject}</Badge>}
                       {diff && <Badge variant="outline" className={`rounded-full text-xs capitalize ${diffTint}`}>{diff}</Badge>}
-                      <Badge variant="outline" className={`rounded-full ${tint}`}>{d.result}</Badge>
+                      <Badge variant="outline" className={`rounded-full ${tint}`}>{d.result === "pending_grading" ? "teacher will mark" : d.result}</Badge>
                       <Badge variant="outline" className="rounded-full">{d.marks_awarded > 0 ? "+" : ""}{d.marks_awarded}</Badge>
                       {spent != null && <Badge variant="outline" className="rounded-full text-xs"><Timer className="h-3 w-3 mr-1" />{spent}s</Badge>}
                       {d.confidence && <Badge variant="outline" className={`rounded-full text-xs ${d.confidence === "sure" ? "text-emerald-600" : "text-amber-600"}`}>{d.confidence === "sure" ? "🎯 Sure" : "🎲 Guess"}</Badge>}
@@ -418,18 +418,26 @@ export default function Result() {
                       const label = (arr) => (arr || []).map(l => {
                         const idx = LET.indexOf(String(l).toUpperCase());
                         const txt = q?.options?.[idx];
-                        return txt ? `${String(l).toUpperCase()}. ${txt}` : String(l).toUpperCase();
+                        // a typed answer (written or numerical) is shown as the student wrote it
+                        return txt ? `${String(l).toUpperCase()}. ${txt}` : idx >= 0 ? String(l).toUpperCase() : String(l);
                       }).join(" | ") || "—";
+                      const written = q?.type === "subjective";
                       return (
                         <div className="text-xs mt-2 space-y-1">
                           <div className={d.result === "correct" ? "text-emerald-700" : "text-muted-foreground"}>
-                            Your answer: <b>{label(d.user_answer)}</b>
+                            Your answer: <b><MathText>{label(d.user_answer)}</MathText></b>
+                            {written && d.image_answer ? " (photo uploaded)" : ""}
                           </div>
-                          <div className="text-emerald-700">Correct answer: <b>{label(d.correct)}</b></div>
+                          {!written && <div className="text-emerald-700">Correct answer: <b><MathText>{label(d.correct)}</MathText></b></div>}
                         </div>
                       );
                     })()}
-                    {q?.explanation && <div className="text-xs mt-2 p-2 rounded-lg bg-muted/60">💡 <MathText>{q.explanation}</MathText></div>}
+                    {q?.explanation && (
+                      <div className="text-xs mt-2 p-2 rounded-lg bg-muted/60">
+                        {q.type === "subjective" ? <b className="block mb-1">Model answer</b> : "💡 "}
+                        <MathText>{q.explanation}</MathText>
+                      </div>
+                    )}
                     {q?.explanation_image_url && <QuestionImage src={q.explanation_image_url} alt="Source solution illustration" testId={`result-solution-${q.id}`} />}
                   </div>
                 </div>

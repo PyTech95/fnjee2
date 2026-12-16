@@ -23,6 +23,7 @@ import MappingTools from "@/components/bank/MappingTools";
 import QuestionEditDialog from "@/components/bank/QuestionEditDialog";
 import AiSuggestionNote from "@/components/bank/AiSuggestionNote";
 import AiFixPanel from "@/components/admin/AiFixPanel";
+import ReplaceBankPanel from "@/components/admin/ReplaceBankPanel";
 import {
   EMPTY_FILTERS, SUBJECTS, NOT_SET, STATUS_STYLE, toParams, useQuestionPage, useTaxonomy, useFacets, classLabel,
 } from "@/lib/bank";
@@ -43,6 +44,7 @@ export default function QuestionBank() {
   const [allMatching, setAllMatching] = useState(false);   // bulk-edit every question matching the filters
   const [confirmBulk, setConfirmBulk] = useState(false);
   const [deleting, setDeleting] = useState(false);
+  const [bankVersion, setBankVersion] = useState(0);     // goes up when the whole bank is replaced
   const [bulkEdit, setBulkEdit] = useState({ ...EMPTY_BULK });
 
   const refresh = () => { pg.reload(); reloadTax(); reloadFacets(); setSel(new Set()); setAllMatching(false); };
@@ -160,7 +162,9 @@ export default function QuestionBank() {
         </div>
       </div>
 
-      <AiFixPanel onFinished={refresh} onShowIssue={(issue) => applyFilters({ ...EMPTY_FILTERS, issue })} />
+      <ReplaceBankPanel onFinished={() => { applyFilters({ ...EMPTY_FILTERS }); refresh(); setBankVersion((v) => v + 1); }} />
+
+      <AiFixPanel key={bankVersion} onFinished={refresh} onShowIssue={(issue) => applyFilters({ ...EMPTY_FILTERS, issue })} />
 
       <MappingTools tax={tax} onChanged={refresh} jobId={tagJob}
         onShowUntagged={() => applyFilters({ ...EMPTY_FILTERS, untagged: true })}
