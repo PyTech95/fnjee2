@@ -1738,16 +1738,36 @@ async def delete_test(tid: str, user: dict = Depends(require_role('admin'))):
     await db.tests.delete_one({"id": tid})
     return {"ok": True}
 
+JUNIOR_CLASSES = ["9", "10"]
+
+
+def auto_pool(classes=None, written: bool = False) -> dict:
+    """Base filter for questions that are picked automatically (DPP, practice, drills, parent tests, the
+    random builder): approved questions of the shared bank that the exam screen can mark by itself.
+    Written (subjective) questions need a teacher, so they are never picked unless asked for; Class 9–10
+    questions share chapter names with Class 11–12 ("Gravitation", "Probability"), so they are picked
+    only when one of those classes is asked for."""
+    q: dict = {"status": "approved", "personal": {"$ne": True}}
+    if not written:
+        q["type"] = {"$ne": "subjective"}
+    asked = [str(c) for c in (classes or []) if str(c).strip()]
+    if asked:
+        q["student_class"] = {"$in": asked}
+    else:
+        q["student_class"] = {"$nin": JUNIOR_CLASSES}
+    return q
+
+
 @api.post("/tests/random")
 async def random_test_builder(payload: dict, user: dict = Depends(get_current_user)):
     if user["role"] not in ("admin", "parent", "teacher"): raise HTTPException(403, "Not allowed")
-    q: dict = {"status": "approved"}
+    types = [t for t in (payload.get("types") or []) if t]
+    q: dict = auto_pool(payload.get("classes"), written="subjective" in types)
+    if types: q["type"] = {"$in": types}
     if payload.get("subjects"): q["subject"] = {"$in": payload["subjects"]}
     if payload.get("chapters"): q["chapter"] = {"$in": payload["chapters"]}
     if payload.get("topics"): q["topic"] = {"$in": payload["topics"]}
-    if payload.get("classes"): q["student_class"] = {"$in": payload["classes"]}
     if payload.get("difficulty"): q["difficulty"] = payload["difficulty"]
-    q["personal"] = {"$ne": True}
     n = max(1, min(int(payload.get("count", 10) or 10), 500))
     docs = await db.questions.aggregate([{"$match": q}, {"$sample": {"size": n}}, {"$project": {"_id": 0}}]).to_list(n)
     random.shuffle(docs)
@@ -1848,7 +1868,7 @@ async def parent_assign(inp: ParentAssignIn, user: dict = Depends(require_role('
     parent = await db.users.find_one({"id": user["id"]})
     if inp.child_id not in (parent.get("child_ids") or []):
         raise HTTPException(403, "Not your child")
-    q = {"status": "approved", "subject": {"$in": inp.subjects}, "personal": {"$ne": True}}
+    q = {**auto_pool(), "subject": {"$in": inp.subjects}}
     if inp.difficulty and inp.difficulty != "any": q["difficulty"] = inp.difficulty
     if inp.chapters: q["chapter"] = {"$in": inp.chapters}
     if inp.topics: q["topic"] = {"$in": inp.topics}
@@ -2640,13 +2660,13 @@ async def dpp_generate(payload: dict, user: dict = Depends(require_role('student
     chapters = [c for c in (payload.get("chapters") or []) if c]
     topics = [t for t in (payload.get("topics") or []) if t]
     count = max(5, min(count, 100))
-    base: dict = {"status": "approved", "personal": {"$ne": True}}
-    if difficulty: base["difficulty"] = difficulty
-    if chapters: base["chapter"] = {"$in": chapters}
-    if topics: base["topic"] = {"$in": topics}
     # Today's DPP grid (meeting 15 Dec): one subject × Class XI / XII. Questions without a class still
     # count when their chapter belongs to that class.
     cls = taxonomy.normalize_class(payload.get("student_class")) if payload.get("student_class") else ""
+    base: dict = auto_pool([cls] if cls in JUNIOR_CLASSES else None)
+    if difficulty: base["difficulty"] = difficulty
+    if chapters: base["chapter"] = {"$in": chapters}
+    if topics: base["topic"] = {"$in": topics}
     if cls in taxonomy.CLASSES and not chapters:
         class_chaps = [c for s in subjects for c in (taxonomy.SYLLABUS.get(s, {}).get(cls) or [])]
         base["$or"] = [{"student_class": cls}] + ([{"student_class": {"$in": [None, ""]}, "chapter": {"$in": class_chaps}}]
@@ -2765,7 +2785,7 @@ async def _auto_flashcards(subject: str, chapter: str, n: int) -> list:
     if n <= 0:
         return []
     docs = await db.questions.aggregate([
-        {"$match": {"status": "approved", "personal": {"$ne": True}, "subject": subject, "chapter": chapter,
+        {"$match": {**auto_pool(), "subject": subject, "chapter": chapter,
                     "type": {"$in": ["mcq_single", "true_false", "assertion_reason", None]}, "correct.0": {"$exists": True},
                     "image_url": {"$in": [None, ""]}}},
         {"$sample": {"size": n}}, {"$project": {"_id": 0}}]).to_list(n)
@@ -3541,6 +3561,7 @@ async def grading_pending(user: dict = Depends(require_role('admin'))):
             out.append({
                 "attempt_id": a["id"], "test_id": a["test_id"],
                 "question_id": d["question_id"], "question_text": q.get("text", ""),
+                "model_answer": q.get("explanation", ""),       # shown to the teacher while marking
                 "question_marks": q.get("marks", 4), "question_chapter": q.get("chapter", ""),
                 "question_subject": q.get("subject", ""),
                 "student_id": a["user_id"], "student_name": u.get("name", "Student"),
@@ -3640,7 +3661,7 @@ async def chapter_playlist(subject: str, chapter: str, user: dict = Depends(get_
         for m in MINDMAP_SEEDS:
             await db.mindmaps.insert_one({**m, "id": new_id(), "created_at": now_iso()})
     dpp_qs = await db.questions.aggregate([
-        {"$match": {"status": "approved", "personal": {"$ne": True}, "subject": subject,
+        {"$match": {**auto_pool(), "subject": subject,
                     "$or": [{"chapter": chapter}, {"chapter": {"$regex": f"^{re.escape(chapter)}", "$options": "i"}}]}},
         {"$sample": {"size": 10}}, {"$project": {"_id": 0}}]).to_list(10)
     dpp_qs = [_strip_q(x) for x in dpp_qs]   # no answer key in the payload
@@ -3732,8 +3753,7 @@ async def practice_chapters(user: dict = Depends(get_current_user)):
     """Approved questions per subject → class → chapter → topic, for students' and parents'
     "practice / assign by chapter" pickers. Only chapters that actually have questions are listed."""
     rows = await db.questions.aggregate([
-        {"$match": {"status": "approved", "personal": {"$ne": True}, "chapter": {"$nin": [None, ""]},
-                    "subject": {"$nin": [None, ""]}}},
+        {"$match": {**auto_pool(), "chapter": {"$nin": [None, ""]}, "subject": {"$nin": [None, ""]}}},
         {"$group": {"_id": {"s": "$subject", "c": "$student_class", "ch": "$chapter", "t": "$topic"}, "n": {"$sum": 1}}},
     ]).to_list(50000)
     tree: dict = {}
@@ -3781,12 +3801,11 @@ async def practice_generate(inp: PracticeIn, user: dict = Depends(require_role('
             for st in seen_tests:
                 seen_qids.update(st.get("question_ids", []))
     # 2) query the bank
-    q: dict = {"status": "approved"}
+    q: dict = auto_pool()
     if inp.subjects: q["subject"] = {"$in": inp.subjects}
     if inp.chapters: q["chapter"] = {"$in": inp.chapters}
     if inp.topics: q["topic"] = {"$in": inp.topics}
     if inp.difficulty: q["difficulty"] = inp.difficulty
-    q["personal"] = {"$ne": True}
     if seen_qids: q["id"] = {"$nin": list(seen_qids)}
     docs = await db.questions.find(q, {"_id": 0}).to_list(5000)
     exhausted = False
@@ -5288,6 +5307,63 @@ async def ai_fix_stop(user: dict = Depends(require_role('admin'))):
     return {"ok": True}
 
 
+# ---------- Replace the whole question bank (16 Dec: old bank had missing pictures and wrong keys) ----------
+_bank_job: dict = {"task": None}
+
+
+def _bank_job_running() -> bool:
+    t = _bank_job["task"]
+    return bool(t and not t.done())
+
+
+async def _bank_replace_state() -> Optional[dict]:
+    import bank_reset
+    st = await bank_reset.status(db)
+    if st and st.get("state") == "running" and not _bank_job_running():
+        st["state"] = "failed"
+        st["error"] = st.get("error") or "The server restarted while the job was running. Run it again to finish."
+    return st
+
+
+@api.get("/admin/bank/replace")
+async def bank_replace_info(user: dict = Depends(require_role('admin'))):
+    """What "Replace question bank" would delete, keep and load, and the state of the last run."""
+    import bank_reset
+    return {"preview": await bank_reset.preview(db), "status": await _bank_replace_state(),
+            "running": _bank_job_running()}
+
+
+@api.post("/admin/bank/replace")
+async def bank_replace_start(payload: dict, user: dict = Depends(require_role('admin'))):
+    """Permanently delete the shared question bank with its papers and results, then load the FNJEE bank.
+    The admin must type the confirmation word; the job runs in the background."""
+    import bank_reset
+    import media_store
+    if str(payload.get("confirm") or "").strip() != bank_reset.CONFIRM_WORD:
+        raise HTTPException(400, f"Type {bank_reset.CONFIRM_WORD} to confirm")
+    if _bank_job_running():
+        raise HTTPException(409, "The question bank is already being replaced")
+
+    async def _after_load(database):
+        from seed_cbt_demo import run_cbt_demo_seed
+        await run_cbt_demo_seed(database)
+        await ensure_neet_demo(database)
+        _stats_cache.clear()
+
+    async def _job():
+        try:
+            await bank_reset.run(db, by=user.get("email") or user["id"], media_dir=media_store.MEDIA_DIR,
+                                 after_load=_after_load)
+        except Exception:
+            pass        # recorded in the status document by bank_reset.run
+
+    task = asyncio.create_task(_job())
+    _bank_job["task"] = task
+    _bg_tasks.add(task); task.add_done_callback(_bg_tasks.discard)
+    await asyncio.sleep(0.3)
+    return await bank_replace_info(user)
+
+
 app.include_router(api)
 
 # DigiALM-style CBT examination module (self-contained add-on).
@@ -5400,17 +5476,21 @@ async def _startup():
             "avatar": "https://api.dicebear.com/7.x/initials/svg?seed=Teacher",
         })
         log.info("Demo teacher ensured")
-    try:
-        from seed_bio_paper import run_bio_seed
-        res = await run_bio_seed(db)
-        log.info(f"CBSE Biology paper seeded: {res}")
-    except Exception as e:
-        log.warning(f"Bio paper seed skipped: {e}")
-    try:
-        from seed_dpp_papers import run_dpp_seed
-        log.info(f"DPP visual practice seeded: {await run_dpp_seed(db)}")
-    except Exception as e:
-        log.warning(f"DPP practice seed skipped: {e}")
+    import bank_reset
+    if await bank_reset.old_seeds_retired(db):
+        log.info("Question bank was replaced: the old seeded papers (CBSE Biology, AI-adapted DPPs) stay removed")
+    else:
+        try:
+            from seed_bio_paper import run_bio_seed
+            res = await run_bio_seed(db)
+            log.info(f"CBSE Biology paper seeded: {res}")
+        except Exception as e:
+            log.warning(f"Bio paper seed skipped: {e}")
+        try:
+            from seed_dpp_papers import run_dpp_seed
+            log.info(f"DPP visual practice seeded: {await run_dpp_seed(db)}")
+        except Exception as e:
+            log.warning(f"DPP practice seed skipped: {e}")
     try:
         from seed_cbt_demo import run_cbt_demo_seed
         log.info(f"CBT demo exam seeded: {await run_cbt_demo_seed(db)}")
@@ -5433,13 +5513,16 @@ async def ensure_neet_demo(database=None) -> str:
     database = database if database is not None else db
     if await database.tests.find_one({"id": NEET_DEMO_ID}, {"_id": 1}):
         return "exists"
-    base = {"status": "approved", "personal": {"$ne": True}, "type": {"$in": ["mcq_single", "mcq"]},
+    base = {**auto_pool(), "type": {"$in": ["mcq_single", "mcq"]},
             "correct.0": {"$exists": True}, "image_url": {"$in": [None, ""]}, "tags": {"$nin": _DEMO_BAD_TAGS},
             "text": {"$not": re.compile(r"!\[|data:image")}}
     sections, qids, total = [], [], 0.0
     for subject, n in (("Physics", 10), ("Chemistry", 10), ("Biology", 25)):
+        match = {**base, "subject": subject}
+        if await database.questions.count_documents({**match, "exam": "NEET"}) >= n:
+            match["exam"] = "NEET"          # questions written for NEET, when the bank has enough of them
         docs = await database.questions.aggregate([
-            {"$match": {**base, "subject": subject}}, {"$sample": {"size": n}},
+            {"$match": match}, {"$sample": {"size": n}},
             {"$project": {"_id": 0, "id": 1, "marks": 1}}]).to_list(n)
         if len(docs) < n:
             return f"skipped: only {len(docs)} clean {subject} questions"

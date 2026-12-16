@@ -113,10 +113,14 @@ export default function CbtExam() {
         setCurrentQid((ex.order || [])[0] || null);
         setPhase("instructions");
       } catch (e) {
-        if (!cancelled) {
-          toast.error("Could not load the exam.");
-          setPhase("error");
+        if (cancelled) return;
+        // a written (subjective) paper is answered on the classic screen: answer box + photo upload
+        if (e?.response?.status === 409 && e.response.data?.detail === "written_paper") {
+          nav(`/student/exam/${testId}`, { replace: true });
+          return;
         }
+        toast.error("Could not load the exam.");
+        setPhase("error");
       }
     })();
     return () => { cancelled = true; };

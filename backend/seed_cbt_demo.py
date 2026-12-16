@@ -86,6 +86,47 @@ CONTENT = {
     },
 }
 
+# (subject, "mcq" | "num", number) -> (class, chapter, topic, solution): every demo question is tagged and
+# has a solution, so it is listed under its chapter in the bank and explained after the test.
+META = {
+    ("Physics", "mcq", 1): ("11", "Motion in a Straight Line", "Uniformly accelerated motion",
+                            "Distance in the nth second: $s_n = u + \\frac{a}{2}(2n-1)$. So $s_1 = u + \\frac{a}{2} = 10$ and "
+                            "$s_3 = u + \\frac{5a}{2} = 20$. Subtracting gives 2a = 10, so a = 5 m/s²."),
+    ("Physics", "mcq", 2): ("11", "Mechanical Properties of Fluids", "Viscosity",
+                            "From $F = \\eta A\\dfrac{dv}{dx}$: $\\eta = \\dfrac{[MLT^{-2}]}{[L^2][T^{-1}]} = [ML^{-1}T^{-1}]$."),
+    ("Physics", "mcq", 3): ("12", "Ray Optics and Optical Instruments", "Thin lens formula",
+                            "1/v − 1/u = 1/f with v = +60 cm and f = +20 cm: 1/u = 1/60 − 1/20 = −1/30, so u = −30 cm. "
+                            "The object is 30 cm from the lens."),
+    ("Physics", "num", 1): ("11", "Laws of Motion", "Newton's second law", "F = ma = 2 × 3 = 6 N."),
+    ("Physics", "num", 2): ("11", "Units and Measurements", "Significant figures",
+                            "Zeros before the first non-zero digit are not significant, but the zero after 43 is. "
+                            "The significant digits are 4, 3 and 0: three figures."),
+    ("Chemistry", "mcq", 1): ("11", "Classification of Elements and Periodicity in Properties", "Ionisation enthalpy",
+                              "Ionisation enthalpy generally increases across a period. Values in kJ/mol: Na 496, Al 578, "
+                              "Mg 738, Si 786. Silicon has the highest."),
+    ("Chemistry", "mcq", 2): ("11", "Chemical Bonding and Molecular Structure", "Hybridisation",
+                              "Sulphur forms six S–F bonds and has no lone pair, so it needs six hybrid orbitals: sp³d² (octahedral)."),
+    ("Chemistry", "mcq", 3): ("11", "Hydrocarbons", "Aromatic hydrocarbons",
+                              "Six C–C σ bonds in the ring and six C–H σ bonds make 12 σ bonds (there are also three delocalised π bonds)."),
+    ("Chemistry", "num", 1): ("11", "Redox Reactions", "Oxidation number", "2(+1) + 2x + 7(−2) = 0, so 2x = 12 and x = +6."),
+    ("Chemistry", "num", 2): ("11", "Redox Reactions", "Balancing redox reactions",
+                              "Mn goes from +7 in MnO₄⁻ to +2 in Mn²⁺, a gain of 5 electrons: MnO₄⁻ + 8H⁺ + 5e⁻ → Mn²⁺ + 4H₂O."),
+    ("Mathematics", "mcq", 1): ("11", "Complex Numbers and Quadratic Equations", "Roots of a quadratic",
+                                "Sum of the roots = −b/a = 5. (The roots are 2 and 3.)"),
+    ("Mathematics", "mcq", 2): ("12", "Continuity and Differentiability", "Chain rule",
+                                "By the chain rule, d/dx sin(x²) = cos(x²) × 2x."),
+    ("Mathematics", "mcq", 3): ("12", "Integrals", "Definite integrals", "∫₀¹ 2x dx = [x²]₀¹ = 1."),
+    ("Mathematics", "num", 1): ("11", "Permutations and Combinations", "Permutations with repetition",
+                                "LEVEL has 5 letters with L twice and E twice: 5!/(2! × 2!) = 120/4 = 30."),
+    ("Mathematics", "num", 2): ("11", "Permutations and Combinations", "Combinations",
+                                "n(n − 1)/2 = 15 gives n² − n − 30 = 0, so n = 6."),
+}
+
+
+def _meta(subject: str, kind: str, n: int) -> dict:
+    cls, chapter, topic, solution = META[(subject, kind, n)]
+    return {"student_class": cls, "chapter": chapter, "topic": topic, "explanation": solution, "exam": "JEE Advanced"}
+
 
 async def run_cbt_demo_seed(db):
     existing = await db.tests.find_one({"id": DEMO_TEST_ID}, {"_id": 0, "id": 1})
@@ -99,10 +140,9 @@ async def run_cbt_demo_seed(db):
         for i, (text, opts, correct) in enumerate(blocks["mcq"], start=1):
             qid = _qid(subject, 1, i)
             doc = {
-                "id": qid, "type": "mcq_single", "subject": subject,
-                "chapter": "", "topic": "", "difficulty": "medium",
-                "marks": 3, "negative_marks": 1, "text": text,
-                "options": opts, "correct": [correct], "explanation": "",
+                "id": qid, "type": "mcq_single", "subject": subject, **_meta(subject, "mcq", i),
+                "difficulty": "medium", "marks": 3, "negative_marks": 1, "text": text,
+                "options": opts, "correct": [correct],
                 "language": "English", "status": "approved", "source": "demo-cbt",
                 "section": "Section 1", "created_at": _now(),
             }
@@ -119,10 +159,9 @@ async def run_cbt_demo_seed(db):
         for i, (text, ans) in enumerate(blocks["num"], start=1):
             qid = _qid(subject, 2, i)
             doc = {
-                "id": qid, "type": "integer", "subject": subject,
-                "chapter": "", "topic": "", "difficulty": "medium",
-                "marks": 4, "negative_marks": 0, "text": text,
-                "options": [], "correct": [ans], "explanation": "",
+                "id": qid, "type": "integer", "subject": subject, **_meta(subject, "num", i),
+                "difficulty": "medium", "marks": 4, "negative_marks": 0, "text": text,
+                "options": [], "correct": [ans],
                 "language": "English", "status": "approved", "source": "demo-cbt",
                 "section": "Section 2", "created_at": _now(),
                 "numerical_validation": {"integerOnly": True, "allowDecimal": False,
