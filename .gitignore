@@ -66,6 +66,8 @@ agenthub/agents/youtube/db
 
 # Archive files and large assets
 **/*.zip
+# the question pack the admin loads with "Replace question bank"
+!backend/bank_packs/*.zip
 **/*.tar.gz
 **/*.tar
 **/*.tgz
