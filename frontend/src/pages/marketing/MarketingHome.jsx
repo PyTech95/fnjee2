@@ -135,7 +135,7 @@ export default function MarketingHome() {
 
   return (
     <div data-testid="marketing-home">
-      <Hero y1={y1} papers={papers} faculty={faculty} />
+      <Hero y1={y1} papers={papers} />
       <StatsCard stats={stats} faculty={faculty} />
       <DemoAndCallback />
       <ExamStrip />
@@ -153,7 +153,7 @@ export default function MarketingHome() {
 }
 
 /* ================= Hero ================= */
-function Hero({ y1, papers, faculty }) {
+function Hero({ y1, papers }) {
   const reduce = useReducedMotion();
   const [exam, setExam] = useState("NEET");
   const next = useMemo(() => (papers || []).find((p) => p.status === "upcoming" && !p.demo), [papers]);
@@ -191,21 +191,6 @@ function Hero({ y1, papers, faculty }) {
               <Phone className="h-5 w-5" aria-hidden="true" />Or call {CONTACT.phone}
             </a>
           </motion.div>
-          {faculty && faculty.length > 0 && (
-            <motion.ul variants={rise} className="mt-7 flex flex-wrap gap-x-6 gap-y-3" data-testid="hero-teachers">
-              {faculty.slice(0, 3).map((t) => (
-                <li key={t.id}>
-                  <Link to={`/teachers/${t.slug}`} className="group inline-flex items-center gap-2.5">
-                    <Avatar t={t} size="h-11 w-11 ring-2 ring-white/70" text="text-sm" />
-                    <span className="leading-tight">
-                      <span className="block text-[13px] text-white/70">{t.subjects[0] || "Teacher"} with</span>
-                      <span className="block font-semibold group-hover:underline">{shortName(t.name)}</span>
-                    </span>
-                  </Link>
-                </li>
-              ))}
-            </motion.ul>
-          )}
         </motion.div>
 
         <motion.div className="relative" initial={reduce ? false : { opacity: 0, y: 40, scale: 0.96 }} animate={{ opacity: 1, y: 0, scale: 1 }} transition={{ duration: 0.9, ease: EASE, delay: 0.25 }}>
