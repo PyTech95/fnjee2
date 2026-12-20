@@ -7,7 +7,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 // (or a free subjective / sample paper), and the date & time it opens (and optionally closes).
 export const EXAM_OPTIONS = [
   ["NEET", "NEET"], ["JEE Main", "JEE Main"], ["JEE Advanced", "JEE Advanced"],
-  ["Foundation", "Class 9–10 (Pre-Foundation)"], ["Board", "Board exams"],
+  ["Foundation", "Class 9–10 (Pre-Foundation)"], ["Board", "Board exams"], ["Olympiad", "Olympiad"], ["CUET", "CUET (UG)"],
 ];
 export const TYPE_OPTIONS = [
   ["full_length", "Full-length paper"], ["part_wise", "Part-wise paper"],

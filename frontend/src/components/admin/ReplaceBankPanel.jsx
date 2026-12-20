@@ -7,7 +7,7 @@ import { toast } from "sonner";
 import { AlertTriangle, ChevronDown, Loader2, Trash2 } from "lucide-react";
 
 const n = (x) => (x || 0).toLocaleString("en-IN");
-const EXAM_LABEL = { NEET: "NEET", "JEE Main": "JEE Main", Foundation: "Class 9–10", Board: "Board (written)" };
+const EXAM_LABEL = { NEET: "NEET", "JEE Main": "JEE Main", "JEE Advanced": "JEE Advanced", Foundation: "Class 9–10", Board: "Board (written)", Olympiad: "Olympiad", CUET: "CUET (UG)" };
 
 /** Deletes the whole shared question bank (with its papers and results) and loads the clean FNJEE bank. */
 export default function ReplaceBankPanel({ onFinished }) {
@@ -66,8 +66,8 @@ export default function ReplaceBankPanel({ onFinished }) {
             <>
               <p className="text-muted-foreground">
                 Purane bank mein kai questions ki picture nahi aa rahi thi aur kuch answer galat the. Ye button purana bank
-                hamesha ke liye hata deta hai aur uski jagah FNJEE ka naya, saaf bank daalta hai — sirf text aur formula,
-                har question ke saath answer aur solution.
+                hamesha ke liye hata deta hai aur uski jagah FNJEE ka naya, jaancha hua bank daalta hai — 7 exam, har question
+                ke saath answer aur solution, kuch ke saath tasveer aur solution mein chalti hui animation.
               </p>
               <div className="grid gap-3 md:grid-cols-3">
                 <div className="rounded-xl border border-red-300/70 p-3" data-testid="replace-bank-delete">
@@ -93,6 +93,7 @@ export default function ReplaceBankPanel({ onFinished }) {
                   <ul className="space-y-0.5">
                     <li><b>{n(p.load.questions)}</b> questions</li>
                     {Object.entries(p.load.by_exam).map(([k, v]) => <li key={k}>{EXAM_LABEL[k] || k}: {n(v)}</li>)}
+                    {p.load.animations > 0 && <li>{n(p.load.figures)} tasveer + {n(p.load.animations)} animated solutions</li>}
                     <li><b>{n(p.load.papers)}</b> taiyaar papers + 2 demo tests</li>
                   </ul>
                 </div>
@@ -100,7 +101,7 @@ export default function ReplaceBankPanel({ onFinished }) {
 
               {info.running ? (
                 <div className="flex items-center gap-2" data-testid="replace-bank-progress">
-                  <Loader2 className="h-4 w-4 animate-spin" /> {st?.step || "Chal raha hai…"} — page band kar sakte hain, kaam server pe chalta rahega.
+                  <Loader2 className="h-4 w-4 animate-spin" /> {st?.step || "Chal raha hai…"} — isme 3–5 minute lagte hain. Page band kar sakte hain, kaam server pe chalta rahega.
                 </div>
               ) : (
                 <div className="space-y-2">

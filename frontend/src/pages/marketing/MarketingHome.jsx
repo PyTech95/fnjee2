@@ -68,6 +68,17 @@ const PAPER_CARDS = {
     { Art: PaperArt, tint: "#E8F0FF", title: "Sample papers", line: "Full sample papers to practise the Board format.", to: "/test-papers?type=sample", free: true },
     { Art: GraphArt, tint: "#F0EAFE", title: "Formula charts", line: "One sheet per chapter for quick revision before the exam.", to: "/free#formula-charts", free: true, cta: "Open formula charts" },
   ],
+  Olympiad: [
+    { Art: AtomArt, tint: "#F0EAFE", title: "Olympiad practice tests", line: "Higher-order questions in Maths, Physics, Chemistry and Biology for Class 9 to 12.", to: "/test-papers?exam=olympiad", type: "full_length" },
+    { Art: BooksArt, tint: "#E8F0FF", title: "Class 9 to 12", line: "Three practice tests for each class, with full solutions and animated explanations.", to: "/test-papers?exam=olympiad" },
+    { Art: FlaskArt, tint: "#FFF1DC", title: "Today's DPP", line: "A short daily practice set. Pick a subject and start.", to: "/free#dpp", free: true, cta: "Open today's DPP" },
+  ],
+  CUET: [
+    { Art: PaperArt, tint: "#E8F0FF", title: "CUET (UG) mock tests", line: "50 questions in 60 minutes per subject, on the Class 12 NCERT syllabus.", to: "/test-papers?exam=cuet", type: "part_wise" },
+    { Art: DnaArt, tint: "#E4F7EC", title: "Subject tests", line: "Physics, Chemistry, Biology or Mathematics — one domain subject at a time.", to: "/test-papers?exam=cuet&subject=Biology",
+      chips: [["Biology", "/test-papers?exam=cuet&subject=Biology"], ["Physics", "/test-papers?exam=cuet&subject=Physics"], ["Chemistry", "/test-papers?exam=cuet&subject=Chemistry"], ["Mathematics", "/test-papers?exam=cuet&subject=Mathematics"]] },
+    { Art: GraphArt, tint: "#F0EAFE", title: "Formula charts", line: "One sheet per chapter for quick revision before the exam.", to: "/free#formula-charts", free: true, cta: "Open formula charts" },
+  ],
 };
 
 const CLASS_TILES = [
@@ -124,7 +135,7 @@ export default function MarketingHome() {
 
   return (
     <div data-testid="marketing-home">
-      <Hero y1={y1} papers={papers} faculty={faculty} />
+      <Hero y1={y1} papers={papers} />
       <StatsCard stats={stats} faculty={faculty} />
       <DemoAndCallback />
       <ExamStrip />
@@ -142,7 +153,7 @@ export default function MarketingHome() {
 }
 
 /* ================= Hero ================= */
-function Hero({ y1, papers, faculty }) {
+function Hero({ y1, papers }) {
   const reduce = useReducedMotion();
   const [exam, setExam] = useState("NEET");
   const next = useMemo(() => (papers || []).find((p) => p.status === "upcoming" && !p.demo), [papers]);
@@ -180,21 +191,6 @@ function Hero({ y1, papers, faculty }) {
               <Phone className="h-5 w-5" aria-hidden="true" />Or call {CONTACT.phone}
             </a>
           </motion.div>
-          {faculty && faculty.length > 0 && (
-            <motion.ul variants={rise} className="mt-7 flex flex-wrap gap-x-6 gap-y-3" data-testid="hero-teachers">
-              {faculty.slice(0, 3).map((t) => (
-                <li key={t.id}>
-                  <Link to={`/teachers/${t.slug}`} className="group inline-flex items-center gap-2.5">
-                    <Avatar t={t} size="h-11 w-11 ring-2 ring-white/70" text="text-sm" />
-                    <span className="leading-tight">
-                      <span className="block text-[13px] text-white/70">{t.subjects[0] || "Teacher"} with</span>
-                      <span className="block font-semibold group-hover:underline">{shortName(t.name)}</span>
-                    </span>
-                  </Link>
-                </li>
-              ))}
-            </motion.ul>
-          )}
         </motion.div>
 
         <motion.div className="relative" initial={reduce ? false : { opacity: 0, y: 40, scale: 0.96 }} animate={{ opacity: 1, y: 0, scale: 1 }} transition={{ duration: 0.9, ease: EASE, delay: 0.25 }}>
@@ -364,7 +360,7 @@ function ExamStrip() {
 function PapersSection({ papers }) {
   const [exam, setExam] = useState("NEET");
   const reduce = useReducedMotion();
-  const cards = PAPER_CARDS[exam];
+  const cards = PAPER_CARDS[exam] || [];
   return (
     <section className="max-w-7xl mx-auto px-4 sm:px-6 py-16 lg:py-24" data-testid="part-test-papers">
       <Reveal className="text-center">

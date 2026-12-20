@@ -1493,7 +1493,14 @@ async def get_media(name: str):
     p = media_path(name)
     if not p:
         raise HTTPException(404, "Not found")
-    return FileResponse(p, headers={"Cache-Control": "public, max-age=31536000, immutable"})
+    headers = {"Cache-Control": "public, max-age=31536000, immutable"}
+    if name.endswith(".svg"):
+        # Figures are checked when the bank is loaded (no scripts, no links); this header also stops any
+        # script if the file is opened on its own, and keeps it from loading anything from elsewhere.
+        headers["Content-Security-Policy"] = "default-src 'none'; style-src 'unsafe-inline'; img-src data:; sandbox"
+        headers["X-Content-Type-Options"] = "nosniff"
+        return FileResponse(p, media_type="image/svg+xml", headers=headers)
+    return FileResponse(p, headers=headers)
 
 
 @api.get("/import/template")
@@ -1758,6 +1765,25 @@ def auto_pool(classes=None, written: bool = False) -> dict:
     return q
 
 
+async def sample_questions(match: dict, n: int, database=None) -> list:
+    """``n`` random questions matching ``match``. Statement-set questions ("which statement is correct?",
+    built from a shared list of facts) are at most a quarter of them when the bank has enough of the
+    others, so an automatic paper does not repeat that one pattern again and again."""
+    database = database if database is not None else db
+    if n <= 0:
+        return []
+    proj = {"$project": {"_id": 0}}
+    plain = await database.questions.aggregate([
+        {"$match": {"$and": [match, {"tags": {"$ne": "statement-set"}}]}}, {"$sample": {"size": n}}, proj]).to_list(n)
+    want_sets = n - min(len(plain), n - n // 4)
+    sets = await database.questions.aggregate([
+        {"$match": {"$and": [match, {"tags": "statement-set"}]}}, {"$sample": {"size": want_sets}}, proj
+    ]).to_list(want_sets) if want_sets > 0 else []
+    picked = plain[:n - len(sets)] + sets
+    random.shuffle(picked)
+    return picked
+
+
 @api.post("/tests/random")
 async def random_test_builder(payload: dict, user: dict = Depends(get_current_user)):
     if user["role"] not in ("admin", "parent", "teacher"): raise HTTPException(403, "Not allowed")
@@ -1769,9 +1795,7 @@ async def random_test_builder(payload: dict, user: dict = Depends(get_current_us
     if payload.get("topics"): q["topic"] = {"$in": payload["topics"]}
     if payload.get("difficulty"): q["difficulty"] = payload["difficulty"]
     n = max(1, min(int(payload.get("count", 10) or 10), 500))
-    docs = await db.questions.aggregate([{"$match": q}, {"$sample": {"size": n}}, {"$project": {"_id": 0}}]).to_list(n)
-    random.shuffle(docs)
-    picked = docs[:n]
+    picked = await sample_questions(q, n)
     available = await db.questions.count_documents(q)
     return {"question_ids": [d["id"] for d in picked], "questions": picked, "available": available}
 
@@ -1873,7 +1897,7 @@ async def parent_assign(inp: ParentAssignIn, user: dict = Depends(require_role('
     if inp.chapters: q["chapter"] = {"$in": inp.chapters}
     if inp.topics: q["topic"] = {"$in": inp.topics}
     n = max(1, min(int(inp.num_questions or 10), 200))
-    picked = await db.questions.aggregate([{"$match": q}, {"$sample": {"size": n}}, {"$project": {"_id": 0}}]).to_list(n)
+    picked = await sample_questions(q, n)
     if not picked:
         raise HTTPException(400, "No approved questions for this subject / chapter yet")
     total = sum(d.get("marks", 4) for d in picked)
@@ -2012,6 +2036,24 @@ async def after_submit(user: dict, t: dict, final: dict, qmap: dict):
         log.warning("Post-submit email/alerts failed: %s", e)
 
 
+def _partial_or_numeric(q: dict, user_ans: list, correct_ans: list):
+    """Same rules as the CBT screen: a number within the question's tolerance is correct ("correct"), and a
+    multi-correct answer that picks only right options earns partial marks (a number) when the question allows it."""
+    if q.get("type") in ("integer", "numerical", "decimal", "numeric"):
+        tol = float((q.get("numerical_validation") or {}).get("tolerance", 0) or 0)
+        try:
+            u = float(user_ans[0])
+            if any(abs(u - float(c)) <= tol + 1e-9 for c in correct_ans):
+                return "correct"
+        except (ValueError, IndexError):
+            pass
+        return None
+    pcfg = q.get("partial_marks_config") or {}
+    if q.get("type") == "mcq_multi" and (pcfg.get("enabled") or pcfg.get("partial")) and set(user_ans) < set(correct_ans):
+        return min(float(pcfg.get("per_correct", 1)) * len(user_ans), float(q.get("marks", 4)))
+    return None
+
+
 @api.post("/attempts/submit")
 async def submit_attempt(inp: AttemptSubmitIn, request: Request, user: dict = Depends(require_role('student'))):
     await rate_limit(f"submit:{user['id']}", limit=20, window_seconds=60)
@@ -2048,8 +2090,15 @@ async def submit_attempt(inp: AttemptSubmitIn, request: Request, user: dict = De
         user_ans = sorted([str(x).strip().lower() for x in ans.answer])
         correct_ans = sorted([str(x).strip().lower() for x in q.get("correct", [])])
         is_correct = user_ans and user_ans == correct_ans
+        partial = _partial_or_numeric(q, user_ans, correct_ans) if user_ans and not is_correct else None
+        if partial == "correct":
+            is_correct = True
         is_empty = len(user_ans) == 0 and not ans.image_answer
-        if is_empty:
+        if partial and partial != "correct":
+            m = partial; score += m; correct += 1
+            subject_stats[sub]["correct"] += 1; subject_stats[sub]["score"] += m
+            detailed.append({"question_id": q["id"], "user_answer": ans.answer, "correct": correct_ans, "result": "partial", "marks_awarded": m, "confidence": ans.confidence, "image_answer": ans.image_answer, "time_taken": ans.time_taken, "difficulty": q.get("difficulty")})
+        elif is_empty:
             unattempted += 1
             detailed.append({"question_id": q["id"], "user_answer": ans.answer, "correct": correct_ans, "result": "unattempted", "marks_awarded": 0, "confidence": ans.confidence, "time_taken": ans.time_taken, "difficulty": q.get("difficulty")})
         elif is_correct:
@@ -2682,13 +2731,10 @@ async def dpp_generate(payload: dict, user: dict = Depends(require_role('student
     for subj, n in zip(active, share):
         if n <= 0:
             continue
-        picked += await db.questions.aggregate([{"$match": {**base, "subject": subj}}, {"$sample": {"size": n}},
-                                                {"$project": {"_id": 0}}]).to_list(n)
+        picked += await sample_questions({**base, "subject": subj}, n)
     if len(picked) < count:   # a subject ran short: top up from the others
         got = {d["id"] for d in picked}
-        more = await db.questions.aggregate([{"$match": {**base, "subject": {"$in": active}, "id": {"$nin": list(got)}}},
-                                             {"$sample": {"size": count - len(picked)}}, {"$project": {"_id": 0}}]).to_list(count)
-        picked += more
+        picked += await sample_questions({**base, "subject": {"$in": active}, "id": {"$nin": list(got)}}, count - len(picked))
     if not picked:
         raise HTTPException(400, "No approved questions for these subjects / chapters yet — try other chapters.")
     random.shuffle(picked)
@@ -2784,11 +2830,9 @@ async def _auto_flashcards(subject: str, chapter: str, n: int) -> list:
     so students are never stuck with "no cards" for a chapter the admin hasn't written cards for."""
     if n <= 0:
         return []
-    docs = await db.questions.aggregate([
-        {"$match": {**auto_pool(), "subject": subject, "chapter": chapter,
-                    "type": {"$in": ["mcq_single", "true_false", "assertion_reason", None]}, "correct.0": {"$exists": True},
-                    "image_url": {"$in": [None, ""]}}},
-        {"$sample": {"size": n}}, {"$project": {"_id": 0}}]).to_list(n)
+    docs = await sample_questions({**auto_pool(), "subject": subject, "chapter": chapter,
+                                   "type": {"$in": ["mcq_single", "true_false", "assertion_reason", None]},
+                                   "correct.0": {"$exists": True}, "image_url": {"$in": [None, ""]}}, n)
     out = []
     for q in docs:
         opts = q.get("options") or []
@@ -3070,7 +3114,7 @@ async def my_enrollments(user: dict = Depends(get_current_user)):
 # The site has two parts: Test papers (NEET / JEE Main / JEE Advanced, full-length and part-wise, on a
 # date & time the admin decides; free demo, sample and subjective papers) and Teachers (each teacher's
 # own profile). Everything here is public and never exposes answers, emails or question ids.
-PAPER_EXAMS = ("NEET", "JEE Main", "JEE Advanced", "Board", "Foundation")
+PAPER_EXAMS = ("NEET", "JEE Main", "JEE Advanced", "Board", "Foundation", "Olympiad", "CUET")
 PAPER_TYPES = ("full_length", "part_wise", "subjective", "sample")
 _SYSTEM_TEST_TYPES = ["dpp", "drill", "parent_custom", "personal", "practice", "pyq", "wrong_retest", "teacher_paper"]
 
@@ -3100,6 +3144,10 @@ def paper_exam(t: dict) -> Optional[str]:
         return "NEET"
     if "board" in title or "cbse" in title:
         return "Board"
+    if "olympiad" in title:
+        return "Olympiad"
+    if "cuet" in title:
+        return "CUET"
     subs = set(t.get("subjects") or [])
     if "Mathematics" in subs:
         return "JEE Main"
@@ -3660,10 +3708,8 @@ async def chapter_playlist(subject: str, chapter: str, user: dict = Depends(get_
     if await db.mindmaps.count_documents({}) == 0:
         for m in MINDMAP_SEEDS:
             await db.mindmaps.insert_one({**m, "id": new_id(), "created_at": now_iso()})
-    dpp_qs = await db.questions.aggregate([
-        {"$match": {**auto_pool(), "subject": subject,
-                    "$or": [{"chapter": chapter}, {"chapter": {"$regex": f"^{re.escape(chapter)}", "$options": "i"}}]}},
-        {"$sample": {"size": 10}}, {"$project": {"_id": 0}}]).to_list(10)
+    dpp_qs = await sample_questions({**auto_pool(), "subject": subject,
+                                     "$or": [{"chapter": chapter}, {"chapter": {"$regex": f"^{re.escape(chapter)}", "$options": "i"}}]}, 10)
     dpp_qs = [_strip_q(x) for x in dpp_qs]   # no answer key in the payload
     flashcards = await db.flashcards.find({"subject": subject, "chapter": chapter}, {"_id": 0}).to_list(50)
     if len(flashcards) < 10:
@@ -3744,7 +3790,7 @@ class PracticeIn(BaseModel):
     chapters: List[str] = []
     topics: List[str] = []
     difficulty: Optional[str] = None
-    count: int = 20
+    count: int = Field(20, ge=1, le=200)
     duration_minutes: Optional[int] = None
     allow_repeat: bool = False
 
@@ -3807,15 +3853,14 @@ async def practice_generate(inp: PracticeIn, user: dict = Depends(require_role('
     if inp.topics: q["topic"] = {"$in": inp.topics}
     if inp.difficulty: q["difficulty"] = inp.difficulty
     if seen_qids: q["id"] = {"$nin": list(seen_qids)}
-    docs = await db.questions.find(q, {"_id": 0}).to_list(5000)
+    # a random draw from the whole bank (reading "the first 5,000" gave every student the same corner of it)
+    picked = await sample_questions(q, inp.count)
     exhausted = False
-    if len(docs) < inp.count and not inp.allow_repeat:
+    if len(picked) < inp.count and not inp.allow_repeat:
         # pool exhausted → allow repeats to still deliver a paper
         exhausted = True
         q.pop("id", None)
-        docs = await db.questions.find(q, {"_id": 0}).to_list(5000)
-    random.shuffle(docs)
-    picked = docs[:inp.count]
+        picked = await sample_questions(q, inp.count)
     if not picked:
         raise HTTPException(400, "No questions available for the selected filters. Ask admin to import more.")
     total = sum(x.get("marks", 4) for x in picked)
@@ -5503,7 +5548,7 @@ async def _startup():
 
 
 NEET_DEMO_ID = "demo-cbt-neet"
-_DEMO_BAD_TAGS = ["picture-missing", "ai-unsure", "options-missing", "ai-mismatch", "text-error"]
+_DEMO_BAD_TAGS = ["picture-missing", "ai-unsure", "options-missing", "ai-mismatch", "text-error", "statement-set"]
 
 
 async def ensure_neet_demo(database=None) -> str:

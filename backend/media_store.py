@@ -19,7 +19,7 @@ from typing import Optional
 
 MEDIA_DIR = Path(os.environ.get("MEDIA_DIR") or (Path(__file__).parent / "media"))
 MEDIA_URL_PREFIX = "/api/media/"
-NAME_RE = re.compile(r"^[a-f0-9]{24}\.(png|jpg|webp|gif|pdf)$")
+NAME_RE = re.compile(r"^[a-f0-9]{24}\.(png|jpg|webp|gif|pdf|svg)$")   # svg: checked figures of the question bank only
 _DATA_URL = re.compile(r"^data:image/(png|jpe?g|webp|gif);base64,([A-Za-z0-9+/=\s]+)$")
 _INLINE = re.compile(r"(!\[[^\]]*\]\()(data:image/(?:png|jpe?g|webp|gif);base64,[A-Za-z0-9+/=]+)(\))")
 MAX_BYTES = 8 * 1024 * 1024

@@ -25,6 +25,8 @@ export const EXAMS = [
   { id: "JEE Advanced", label: "JEE Advanced", subjects: ["Physics", "Chemistry", "Mathematics"] },
   { id: "Foundation", label: "Class 9–10", subjects: ["Physics", "Chemistry", "Biology", "Mathematics"] },
   { id: "Board", label: "Boards", subjects: ["Physics", "Chemistry", "Biology", "Mathematics"] },
+  { id: "Olympiad", label: "Olympiad", subjects: ["Mathematics", "Physics", "Chemistry", "Biology"] },
+  { id: "CUET", label: "CUET", subjects: ["Physics", "Chemistry", "Biology", "Mathematics"] },
 ];
 
 export const PAPER_TYPES = {
@@ -45,6 +47,8 @@ export function examsForTarget(target = "") {
   if (t.includes("JEE")) out.push("JEE Main", "JEE Advanced");
   if (t.includes("9") || t.includes("FOUNDATION")) out.push("Foundation");
   if (t.includes("BOARD")) out.push("Board");
+  if (t.includes("OLYMPIAD")) out.push("Olympiad");
+  if (t.includes("CUET")) out.push("CUET");
   return out;
 }
 
@@ -63,6 +67,8 @@ export function paperExam(t) {
   if (title.includes("jee")) return "JEE Main";
   if (title.includes("neet")) return "NEET";
   if (title.includes("board") || title.includes("cbse")) return "Board";
+  if (title.includes("olympiad")) return "Olympiad";
+  if (title.includes("cuet")) return "CUET";
   const subs = t.subjects || [];
   if (subs.includes("Mathematics")) return "JEE Main";
   if (subs.includes("Biology")) return "NEET";
