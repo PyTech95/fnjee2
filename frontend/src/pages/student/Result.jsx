@@ -384,8 +384,8 @@ export default function Result() {
         <div className="space-y-3">
           {(attempt.detailed || []).map((d, i) => {
             const q = qmap[d.question_id];
-            const Icon = d.result === "correct" ? CheckCircle2 : d.result === "wrong" ? XCircle : Circle;
-            const tint = d.result === "correct" ? "text-emerald-600" : d.result === "wrong" ? "text-destructive" : "text-muted-foreground";
+            const Icon = d.result === "correct" || d.result === "partial" ? CheckCircle2 : d.result === "wrong" ? XCircle : Circle;
+            const tint = d.result === "correct" ? "text-emerald-600" : d.result === "partial" ? "text-amber-600" : d.result === "wrong" ? "text-destructive" : "text-muted-foreground";
             const spent = tpq[d.question_id] ?? d.time_taken ?? null;
             const isPlaying = playingId === d.question_id;
             const showVoice = d.result === "wrong" && q?.explanation;
@@ -400,7 +400,7 @@ export default function Result() {
                       <Badge variant="secondary" className="rounded-full">Q{i+1}</Badge>
                       {q && <Badge variant="outline" className="rounded-full">{q.subject}</Badge>}
                       {diff && <Badge variant="outline" className={`rounded-full text-xs capitalize ${diffTint}`}>{diff}</Badge>}
-                      <Badge variant="outline" className={`rounded-full ${tint}`}>{d.result === "pending_grading" ? "teacher will mark" : d.result}</Badge>
+                      <Badge variant="outline" className={`rounded-full ${tint}`}>{d.result === "pending_grading" ? "teacher will mark" : d.result === "partial" ? "partly correct" : d.result}</Badge>
                       <Badge variant="outline" className="rounded-full">{d.marks_awarded > 0 ? "+" : ""}{d.marks_awarded}</Badge>
                       {spent != null && <Badge variant="outline" className="rounded-full text-xs"><Timer className="h-3 w-3 mr-1" />{spent}s</Badge>}
                       {d.confidence && <Badge variant="outline" className={`rounded-full text-xs ${d.confidence === "sure" ? "text-emerald-600" : "text-amber-600"}`}>{d.confidence === "sure" ? "🎯 Sure" : "🎲 Guess"}</Badge>}
@@ -438,7 +438,8 @@ export default function Result() {
                         <MathText>{q.explanation}</MathText>
                       </div>
                     )}
-                    {q?.explanation_image_url && <QuestionImage src={q.explanation_image_url} alt="Source solution illustration" testId={`result-solution-${q.id}`} />}
+                    {q?.explanation_image_url && <QuestionImage src={q.explanation_image_url} alt={q.explanation_image_alt || "Solution illustration"}
+                      title="Solution animation" testId={`result-solution-${q.id}`} />}
                   </div>
                 </div>
               </div>

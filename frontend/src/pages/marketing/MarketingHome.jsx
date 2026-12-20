@@ -68,6 +68,17 @@ const PAPER_CARDS = {
     { Art: PaperArt, tint: "#E8F0FF", title: "Sample papers", line: "Full sample papers to practise the Board format.", to: "/test-papers?type=sample", free: true },
     { Art: GraphArt, tint: "#F0EAFE", title: "Formula charts", line: "One sheet per chapter for quick revision before the exam.", to: "/free#formula-charts", free: true, cta: "Open formula charts" },
   ],
+  Olympiad: [
+    { Art: AtomArt, tint: "#F0EAFE", title: "Olympiad practice tests", line: "Higher-order questions in Maths, Physics, Chemistry and Biology for Class 9 to 12.", to: "/test-papers?exam=olympiad", type: "full_length" },
+    { Art: BooksArt, tint: "#E8F0FF", title: "Class 9 to 12", line: "Three practice tests for each class, with full solutions and animated explanations.", to: "/test-papers?exam=olympiad" },
+    { Art: FlaskArt, tint: "#FFF1DC", title: "Today's DPP", line: "A short daily practice set. Pick a subject and start.", to: "/free#dpp", free: true, cta: "Open today's DPP" },
+  ],
+  CUET: [
+    { Art: PaperArt, tint: "#E8F0FF", title: "CUET (UG) mock tests", line: "50 questions in 60 minutes per subject, on the Class 12 NCERT syllabus.", to: "/test-papers?exam=cuet", type: "part_wise" },
+    { Art: DnaArt, tint: "#E4F7EC", title: "Subject tests", line: "Physics, Chemistry, Biology or Mathematics — one domain subject at a time.", to: "/test-papers?exam=cuet&subject=Biology",
+      chips: [["Biology", "/test-papers?exam=cuet&subject=Biology"], ["Physics", "/test-papers?exam=cuet&subject=Physics"], ["Chemistry", "/test-papers?exam=cuet&subject=Chemistry"], ["Mathematics", "/test-papers?exam=cuet&subject=Mathematics"]] },
+    { Art: GraphArt, tint: "#F0EAFE", title: "Formula charts", line: "One sheet per chapter for quick revision before the exam.", to: "/free#formula-charts", free: true, cta: "Open formula charts" },
+  ],
 };
 
 const CLASS_TILES = [
@@ -364,7 +375,7 @@ function ExamStrip() {
 function PapersSection({ papers }) {
   const [exam, setExam] = useState("NEET");
   const reduce = useReducedMotion();
-  const cards = PAPER_CARDS[exam];
+  const cards = PAPER_CARDS[exam] || [];
   return (
     <section className="max-w-7xl mx-auto px-4 sm:px-6 py-16 lg:py-24" data-testid="part-test-papers">
       <Reveal className="text-center">

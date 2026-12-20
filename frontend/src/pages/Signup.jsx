@@ -11,7 +11,7 @@ import { Eye, EyeOff } from "lucide-react";
 import { toast } from "sonner";
 import { dashboardFor } from "@/lib/native";
 
-const EXAMS = ["JEE", "NEET", "JEE + NEET", "Class 9–10", "Board exams", "Olympiad", "Other"];
+const EXAMS = ["JEE", "NEET", "JEE + NEET", "Class 9–10", "Board exams", "Olympiad", "CUET", "Other"];
 
 // Admin and teacher accounts are created by the institute, never by public sign-up.
 export default function Signup() {

@@ -10,7 +10,7 @@ import { ShieldCheck, Save, GraduationCap } from "lucide-react";
 import { toast } from "sonner";
 
 const SUBJECTS = ["Physics", "Chemistry", "Mathematics", "Biology"];
-const EXAMS = ["JEE", "NEET", "Board", "Foundation", "Olympiad"];
+const EXAMS = ["JEE", "NEET", "Board", "Foundation", "Olympiad", "CUET"];
 const CLASSES = ["9", "10", "11", "12"];
 
 function Chip({ active, onClick, children, testid }) {
