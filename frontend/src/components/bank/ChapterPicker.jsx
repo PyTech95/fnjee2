@@ -7,21 +7,27 @@ import { Check, Search } from "lucide-react";
  * Optional chapter (and topic) picker for students' practice / DPP and parents' "assign a test".
  * A scrolling list of chapter names per subject (grouped by class) with a search box.
  * Question counts are an admin concern, so they are hidden unless showCounts is set.
- * value: {chapters: [], topics: []}; onChange(next).
+ * value: {chapters: [], topics: []}; onChange(next). A chapter that is in both Class 11 and Class 12
+ * ("Probability") is listed once per class and picked as "12::Probability" (its `key`).
+ * classes: optional ["11"] / ["12"] to list only that class's chapters.
  */
-export default function ChapterPicker({ subjects, value, onChange, testId = "chapter-picker", showCounts = false, showTopics = true }) {
+const keyOf = (r) => r.key || r.chapter;
+
+export default function ChapterPicker({ subjects, value, onChange, testId = "chapter-picker", showCounts = false, showTopics = true, classes }) {
   const [all, setAll] = useState(null);
   const [q, setQ] = useState("");
   useEffect(() => { practiceApi.chapters().then(setAll).catch(() => setAll([])); }, []);
 
-  const rows = useMemo(() => (all || []).filter((r) => !subjects?.length || subjects.includes(r.subject)), [all, subjects]);
+  const classKey = (classes || []).join(",");
+  const rows = useMemo(() => (all || []).filter((r) => (!subjects?.length || subjects.includes(r.subject))
+    && (!classKey || !r.student_class || classKey.split(",").includes(r.student_class))), [all, subjects, classKey]);
   const chapters = value?.chapters || [];
   const topics = value?.topics || [];
 
   // drop picks that no longer belong to the chosen subjects
   useEffect(() => {
     if (!all) return;
-    const ok = new Set(rows.map((r) => r.chapter));
+    const ok = new Set(rows.map(keyOf));
     const keep = chapters.filter((c) => ok.has(c));
     if (keep.length !== chapters.length) onChange({ chapters: keep, topics: [] });
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -29,7 +35,7 @@ export default function ChapterPicker({ subjects, value, onChange, testId = "cha
 
   const topicRows = useMemo(() => {
     const m = new Map();
-    rows.filter((r) => chapters.includes(r.chapter)).forEach((r) => r.topics.forEach((t) => m.set(t.name, (m.get(t.name) || 0) + t.count)));
+    rows.filter((r) => chapters.includes(keyOf(r))).forEach((r) => r.topics.forEach((t) => m.set(t.name, (m.get(t.name) || 0) + t.count)));
     return [...m.entries()].map(([name, count]) => ({ name, count }));
   }, [rows, chapters]);
 
@@ -68,10 +74,10 @@ export default function ChapterPicker({ subjects, value, onChange, testId = "cha
               <div key={cls}>
                 <div className="px-3 pt-2 pb-1 text-[11px] font-semibold text-muted-foreground">{cls}</div>
                 {list.map((r) => {
-                  const on = chapters.includes(r.chapter);
+                  const on = chapters.includes(keyOf(r));
                   return (
-                    <button key={`${subj}-${r.chapter}`} type="button" data-testid={`${testId}-ch-${r.chapter}`}
-                      onClick={() => onChange({ chapters: toggle(chapters, r.chapter), topics: [] })}
+                    <button key={`${subj}-${keyOf(r)}`} type="button" data-testid={`${testId}-ch-${keyOf(r)}`}
+                      onClick={() => onChange({ chapters: toggle(chapters, keyOf(r)), topics: [] })}
                       className={`w-full flex items-center gap-2.5 px-3 py-2 text-left text-sm transition-colors ${on ? "bg-primary/10 text-primary font-medium" : "hover:bg-muted"}`}>
                       <span className={`h-4 w-4 rounded border grid place-items-center shrink-0 ${on ? "bg-primary border-primary text-primary-foreground" : "border-muted-foreground/40"}`}>
                         {on && <Check className="h-3 w-3" />}

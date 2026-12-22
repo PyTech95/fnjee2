@@ -11,6 +11,7 @@ import { toast } from "sonner";
 import { Flame, Zap, Calendar, ChevronRight, Check } from "lucide-react";
 import { useAuth } from "@/contexts/AuthContext";
 import ChapterPicker from "@/components/bank/ChapterPicker";
+import ClassSwitch from "@/components/bank/ClassSwitch";
 
 const SUBJECTS = ["Physics", "Chemistry", "Biology", "Mathematics"];
 // default subjects follow the student's exam (JEE → Maths, NEET → Biology)
@@ -27,6 +28,7 @@ export default function DPP() {
   const { user } = useAuth();
   const [subjects, setSubjects] = useState(() => defaultSubjects(user?.exam_target));
   const [pick, setPick] = useState({ chapters: [], topics: [] });
+  const [cls, setCls] = useState("");
   const [count, setCount] = useState(20);
   const [difficulty, setDifficulty] = useState("");
   const [busy, setBusy] = useState(false);
@@ -66,7 +68,7 @@ export default function DPP() {
     if (subjects.length === 0) { toast.error("Pick at least one subject"); return; }
     setBusy(true);
     try {
-      const r = await api.post("/dpp/generate", { subjects, count, difficulty: difficulty || undefined, regenerate, chapters: pick.chapters, topics: pick.topics });
+      const r = await api.post("/dpp/generate", { subjects, count, difficulty: difficulty || undefined, regenerate, chapters: pick.chapters, topics: pick.topics, student_class: cls || undefined });
       setToday({ ...r.data, exists: true });
       toast.success(`Fresh DPP with ${r.data?.count || count} questions ready.`);
     } catch (e) {
@@ -131,8 +133,13 @@ export default function DPP() {
             </div>
 
             <div>
+              <Label className="text-sm font-semibold">Class</Label>
+              <div className="mt-3"><ClassSwitch value={cls} onChange={setCls} testId="dpp-class" /></div>
+            </div>
+
+            <div>
               <Label className="text-sm font-semibold">Chapters <span className="font-normal text-muted-foreground">(optional — leave empty for all chapters)</span></Label>
-              <div className="mt-3"><ChapterPicker subjects={subjects} value={pick} onChange={setPick} testId="dpp-chapters" /></div>
+              <div className="mt-3"><ChapterPicker subjects={subjects} value={pick} onChange={setPick} testId="dpp-chapters" classes={cls ? [cls] : undefined} /></div>
             </div>
 
             <div>

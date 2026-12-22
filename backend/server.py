@@ -1765,6 +1765,38 @@ def auto_pool(classes=None, written: bool = False) -> dict:
     return q
 
 
+def chapter_filter(chapters) -> dict:
+    """Chapters from the chapter picker. A chapter that NCERT has in both Class 11 and Class 12 ("Probability",
+    "Relations and Functions", "The p-Block Elements") arrives as "12::Probability", so only that class's
+    questions are used; a plain name matches the chapter in any class."""
+    plain, pairs = [], []
+    for c in chapters or []:
+        c = str(c or "").strip()
+        if "::" in c:
+            cls, name = c.split("::", 1)
+            pairs.append({"chapter": name, "student_class": cls})
+        elif c:
+            plain.append(c)
+    terms = ([{"chapter": {"$in": plain}}] if plain else []) + pairs
+    if not terms:
+        return {}
+    return terms[0] if len(terms) == 1 else {"$or": terms}
+
+
+def chapter_names(chapters) -> list:
+    """The chapter names alone ("12::Probability" → "Probability"), for titles and descriptions."""
+    return [str(c).split("::", 1)[-1] for c in (chapters or []) if c]
+
+
+def with_filter(q: dict, extra: dict) -> dict:
+    """``q`` AND ``extra`` (both may carry their own "$or")."""
+    if not extra:
+        return q
+    if "$or" in extra and "$or" in q:
+        return {"$and": [q, extra]}
+    return {**q, **extra}
+
+
 async def sample_questions(match: dict, n: int, database=None) -> list:
     """``n`` random questions matching ``match``. Statement-set questions ("which statement is correct?",
     built from a shared list of facts) are at most a quarter of them when the bank has enough of the
@@ -1791,7 +1823,7 @@ async def random_test_builder(payload: dict, user: dict = Depends(get_current_us
     q: dict = auto_pool(payload.get("classes"), written="subjective" in types)
     if types: q["type"] = {"$in": types}
     if payload.get("subjects"): q["subject"] = {"$in": payload["subjects"]}
-    if payload.get("chapters"): q["chapter"] = {"$in": payload["chapters"]}
+    q = with_filter(q, chapter_filter(payload.get("chapters")))
     if payload.get("topics"): q["topic"] = {"$in": payload["topics"]}
     if payload.get("difficulty"): q["difficulty"] = payload["difficulty"]
     n = max(1, min(int(payload.get("count", 10) or 10), 500))
@@ -1894,7 +1926,7 @@ async def parent_assign(inp: ParentAssignIn, user: dict = Depends(require_role('
         raise HTTPException(403, "Not your child")
     q = {**auto_pool(), "subject": {"$in": inp.subjects}}
     if inp.difficulty and inp.difficulty != "any": q["difficulty"] = inp.difficulty
-    if inp.chapters: q["chapter"] = {"$in": inp.chapters}
+    q = with_filter(q, chapter_filter(inp.chapters))
     if inp.topics: q["topic"] = {"$in": inp.topics}
     n = max(1, min(int(inp.num_questions or 10), 200))
     picked = await sample_questions(q, n)
@@ -1902,7 +1934,7 @@ async def parent_assign(inp: ParentAssignIn, user: dict = Depends(require_role('
         raise HTTPException(400, "No approved questions for this subject / chapter yet")
     total = sum(d.get("marks", 4) for d in picked)
     t = {"id": new_id(), "title": inp.title, "exam_type": "parent_custom",
-         "description": "Assigned by parent" + (f" — {', '.join(inp.chapters[:3])}" if inp.chapters else "")
+         "description": "Assigned by parent" + (f" — {', '.join(chapter_names(inp.chapters)[:3])}" if inp.chapters else "")
                         + (f" — {inp.difficulty} level" if inp.difficulty and inp.difficulty != "any" else ""),
          "subjects": inp.subjects, "duration_minutes": inp.duration_minutes,
          "total_marks": total, "negative_marking": True, "shuffle_questions": True,
@@ -2510,7 +2542,7 @@ async def wrong_retest(aid: str, user: dict = Depends(require_role('student'))):
         "exam_type": "wrong_retest",
         "description": "Retest of the questions you missed last time.",
         "subjects": [], "duration_minutes": max(5, len(wrong_ids) * 2),
-        "total_marks": total, "negative_marking": False,
+        "total_marks": total, "negative_marking": True,
         "shuffle_questions": True, "shuffle_options": False,
         "show_solutions_after": True, "question_ids": wrong_ids, "sections": [],
         "assigned_to": [user["id"]], "created_by": user["id"], "created_by_role": "student",
@@ -2714,12 +2746,14 @@ async def dpp_generate(payload: dict, user: dict = Depends(require_role('student
     cls = taxonomy.normalize_class(payload.get("student_class")) if payload.get("student_class") else ""
     base: dict = auto_pool([cls] if cls in JUNIOR_CLASSES else None)
     if difficulty: base["difficulty"] = difficulty
-    if chapters: base["chapter"] = {"$in": chapters}
     if topics: base["topic"] = {"$in": topics}
-    if cls in taxonomy.CLASSES and not chapters:
+    if cls in taxonomy.CLASSES:
+        # Class XI / XII keeps to that class even when chapters are picked (a Class XII set with
+        # "Probability" was giving Class 11 Probability questions)
         class_chaps = [c for s in subjects for c in (taxonomy.SYLLABUS.get(s, {}).get(cls) or [])]
         base["$or"] = [{"student_class": cls}] + ([{"student_class": {"$in": [None, ""]}, "chapter": {"$in": class_chaps}}]
                                                    if class_chaps else [])
+    base = with_filter(base, chapter_filter(chapters))
     # Random sample per subject so a mixed DPP really mixes subjects (meeting 9 Nov: picking
     # Physics/Chemistry still gave Biology, because the first 2,000 rows of the bank were Biology).
     active = subjects
@@ -2741,13 +2775,14 @@ async def dpp_generate(payload: dict, user: dict = Depends(require_role('student
     count = len(picked)
     total = sum(x.get("marks", 4) for x in picked)
     t_id = new_id()
-    label = (", ".join(chapters[:2]) + (f" +{len(chapters) - 2}" if len(chapters) > 2 else "")) if chapters else ""
+    names = chapter_names(chapters)
+    label = (", ".join(names[:2]) + (f" +{len(names) - 2}" if len(names) > 2 else "")) if names else ""
     if cls in taxonomy.CLASSES and not label:
         label = f"{' + '.join(active)} · Class {'XI' if cls == '11' else 'XII'}"
     t = {"id": t_id, "title": f"DPP · {today}" + (f" · {label}" if label else ""), "exam_type": "dpp",
          "description": f"Daily Practice Problems — {count} Qs",
          "subjects": active, "duration_minutes": max(15, count * 1),
-         "total_marks": total, "negative_marking": False,
+         "total_marks": total, "negative_marking": True,
          "shuffle_questions": False, "shuffle_options": False, "show_solutions_after": True,
          "question_ids": [d["id"] for d in picked], "sections": [],
          "assigned_to": [user["id"]], "created_by": user["id"], "created_by_role": "system",
@@ -3793,6 +3828,7 @@ class PracticeIn(BaseModel):
     count: int = Field(20, ge=1, le=200)
     duration_minutes: Optional[int] = None
     allow_repeat: bool = False
+    classes: List[str] = []
 
 @api.get("/practice/chapters")
 async def practice_chapters(user: dict = Depends(get_current_user)):
@@ -3807,17 +3843,30 @@ async def practice_chapters(user: dict = Depends(get_current_user)):
         k = r["_id"]; s_, c, ch, t = (str(k.get(x) or "") for x in ("s", "c", "ch", "t"))
         if not s_.strip() or not ch.strip():
             continue
-        node = tree.setdefault((s_, ch), {"subject": s_, "chapter": ch, "classes": set(), "count": 0, "topics": {}})
+        node = tree.setdefault((s_, ch), {"count": 0, "by_class": {}})
         node["count"] += r["n"]
-        if c: node["classes"].add(c)
-        if t: node["topics"][t] = node["topics"].get(t, 0) + r["n"]
+        part = node["by_class"].setdefault(c, {"count": 0, "topics": {}})
+        part["count"] += r["n"]
+        if t: part["topics"][t] = part["topics"].get(t, 0) + r["n"]
     out = []
     for (s_, ch), node in tree.items():
         if user.get("role") in ("student", "parent") and not _chapter_like(s_, ch, node["count"]):
             continue   # hide import debris like "D" / "Point" from students (admins still see it in the bank)
-        cls = sorted(node["classes"])
-        out.append({"subject": s_, "chapter": ch, "student_class": cls[0] if len(cls) == 1 else "", "count": node["count"],
-                    "topics": [{"name": t, "count": n} for t, n in sorted(node["topics"].items())]})
+        classes = sorted(c for c in node["by_class"] if c)
+        if len(classes) > 1:
+            # NCERT has this chapter in both classes ("Probability", "Relations and Functions", "The p-Block
+            # Elements"): one row per class, picked as "12::Probability" so the other class stays out
+            for c in classes:
+                part = node["by_class"][c]
+                out.append({"subject": s_, "chapter": ch, "student_class": c, "key": f"{c}::{ch}", "count": part["count"],
+                            "topics": [{"name": t, "count": n} for t, n in sorted(part["topics"].items())]})
+            continue
+        topics: dict = {}
+        for part in node["by_class"].values():
+            for t, n in part["topics"].items():
+                topics[t] = topics.get(t, 0) + n
+        out.append({"subject": s_, "chapter": ch, "student_class": classes[0] if classes else "", "key": ch,
+                    "count": node["count"], "topics": [{"name": t, "count": n} for t, n in sorted(topics.items())]})
     out.sort(key=lambda x: (x["subject"],) + taxonomy.chapter_order(x["subject"], x["student_class"], x["chapter"]))
     return out
 
@@ -3847,9 +3896,10 @@ async def practice_generate(inp: PracticeIn, user: dict = Depends(require_role('
             for st in seen_tests:
                 seen_qids.update(st.get("question_ids", []))
     # 2) query the bank
-    q: dict = auto_pool()
+    # Class 11 / Class 12 only, when the student picks one (both by default, like NEET and JEE)
+    q: dict = auto_pool([c for c in inp.classes if c in ("11", "12")] or None)
     if inp.subjects: q["subject"] = {"$in": inp.subjects}
-    if inp.chapters: q["chapter"] = {"$in": inp.chapters}
+    q = with_filter(q, chapter_filter(inp.chapters))
     if inp.topics: q["topic"] = {"$in": inp.topics}
     if inp.difficulty: q["difficulty"] = inp.difficulty
     if seen_qids: q["id"] = {"$nin": list(seen_qids)}
@@ -4427,7 +4477,7 @@ async def practice_from_document(
             "exam_type": "personal", "description": "AI-generated from your material",
             "subjects": list({g.get("subject", subject_default) for g in generated}),
             "duration_minutes": max(5, len(qids) * 1),
-            "total_marks": total, "negative_marking": False, "shuffle_questions": True,
+            "total_marks": total, "negative_marking": True, "shuffle_questions": True,
             "shuffle_options": False, "show_solutions_after": True,
             "question_ids": qids, "sections": [], "assigned_to": [user["id"]],
             "created_by": user["id"], "created_by_role": "student",
@@ -4780,7 +4830,7 @@ async def coach_drill(inp: DrillIn, user: dict = Depends(require_role('student')
     test = {"id": new_id(), "title": f"{inp.chapter} — Weakness Drill", "exam_type": "drill",
             "description": f"Coach drill on {inp.chapter}", "subjects": [inp.subject],
             "duration_minutes": max(5, len(qids)), "total_marks": total,
-            "negative_marking": False, "shuffle_questions": True, "shuffle_options": False,
+            "negative_marking": True, "shuffle_questions": True, "shuffle_options": False,
             "show_solutions_after": True, "question_ids": qids, "sections": [],
             "assigned_to": [user["id"]], "created_by": user["id"], "created_by_role": "student",
             "personal": True, "owner_id": user["id"], "created_at": now}
