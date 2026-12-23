@@ -154,7 +154,8 @@ def test_pack_records_become_app_questions():
            "figure": "figures/x.svg", "figure_alt": "a", "solution_figure": "figures/x-sol.svg", "solution_figure_alt": "b"}
     d = bank_pack.to_doc(rec, urls, "now")
     assert d["image_url"].endswith(".svg") and d["explanation_image_url"].endswith(".svg")
-    assert d["tags"] == ["statements", "statement-set"] and d["explanation_image_alt"] == "b"
+    assert d["tags"] == ["statements", "statement-set", "template"] and d["explanation_image_alt"] == "b"
+    assert d["status"] == "approved"
     assert len(bank_pack.facts_of(d["text"])) == 2
 
 
@@ -212,12 +213,46 @@ def test_papers_for_all_7_exams_from_the_full_pack():
         assert len(o["question_ids"]) == 40 and not o["negative_marking"] and count(o, **{"class": cls}) == 40
     c = papers["cuet-biology-1"]
     assert len(c["question_ids"]) == 50 and c["total_marks"] == 250 and c["duration_minutes"] == 60
-    # statement-set questions are at most a quarter of each group; a statement is rarely repeated in a paper
-    for p in papers.values():
-        for s in p["sections"]:
-            assert sum(mm[q]["shell"] for q in s["question_ids"]) <= max(1, len(s["question_ids"]) // 4) * 3, p["id"]
+    # Students said the papers read as machine-made (23 Dec): 82 % of the questions in them sat on four fixed
+    # frames. Ordinary questions now come first and are shared evenly between the papers of an exam.
+    def ordinary(p):
+        return sum(not mm[q]["shell"] for q in p["question_ids"]) / len(p["question_ids"])
+
+    every_paper = list(papers.values())
+    assert sum(ordinary(p) * len(p["question_ids"]) for p in every_paper) / len(every) >= 0.6
+    for n in range(1, 11):
+        assert ordinary(papers[f"neet-full-{n}"]) >= 0.6 and ordinary(papers[f"jee-main-{n}"]) >= 0.75, n
+    for n in range(1, 6):
+        assert ordinary(papers[f"jee-advanced-{n}"]) >= 0.75 and ordinary(papers[f"class-10-{n}"]) >= 0.75, n
+        assert ordinary(papers[f"neet-physics-{n}"]) >= 0.75 and ordinary(papers[f"neet-chemistry-{n}"]) >= 0.75, n
+        # NEET Biology has too few ordinary questions for 15 papers: every paper gets the same share of them
+        assert abs(ordinary(papers[f"neet-biology-{n}"]) - ordinary(papers["neet-biology-1"])) < 0.03
+    for p in every_paper:
         facts = [x for q in p["question_ids"] for x in mm[q]["facts"]]
         assert len(facts) - len(set(facts)) <= 2, p["id"]
+        assert all(mm[q]["ok"] for q in p["question_ids"]), p["id"]          # nothing that is under review
+        if p["exam"] in ("NEET", "JEE Main", "JEE Advanced"):
+            frames = collections.Counter(mm[q]["frame"] for q in p["question_ids"] if mm[q]["frame"])
+            assert max(frames.values()) <= 2, (p["id"], frames.most_common(1))   # look-alike openings
+
+
+def test_doubtful_questions_wait_for_review():
+    """Wrong-looking keys found after the launch (a sum of 1196 keyed as "1200", two options that mean the same,
+    stems that are sentence fragments) are loaded as "review", so no student gets them."""
+    import bank_pack
+    listed = bank_pack.retired()
+    assert 300 < len(listed) < 1000 and all(k.startswith("fq-") and v for k, v in listed.items())
+    seen = collections.Counter()
+    for batch, meta in bank_pack.iter_docs({}, set()):
+        for d, m in zip(batch, meta):
+            if d["id"] in listed:
+                assert d["status"] == "review" and d["review_note"] == listed[d["id"]] and m["ok"] is False
+                seen[d["review_note"]] += 1
+            else:
+                assert d["status"] == "approved" and m["ok"] is True
+    assert sum(seen.values()) == len(listed) and seen["whole-number answer shown rounded"] >= 50
+    assert bank_pack.is_template("Given below are two statements: Statement I …") and bank_pack.is_template("x", "match")
+    assert not bank_pack.is_template("A body of mass 2 kg moves with a velocity of 3 m/s. Find its kinetic energy.")
 
 
 # ----------------------------------------------------------------------------------------------
@@ -288,7 +323,7 @@ def test_replace_deletes_the_old_bank_and_loads_the_pack(env):
         assert server.NEET_DEMO_ID in ids and "demo-cbt-jee-advanced" in ids
         demo = await db.tests.find_one({"id": server.NEET_DEMO_ID})
         used = [q async for q in db.questions.find({"id": {"$in": demo["question_ids"]}})]
-        assert len(used) == 45 and not any("statement-set" in (q.get("tags") or []) for q in used)
+        assert len(used) == 45 and not any("template" in (q.get("tags") or []) for q in used)
         import bank_reset
         assert await bank_reset.old_seeds_retired(db) is True
 
@@ -420,4 +455,72 @@ def test_classic_screen_numeric_tolerance_and_partial_marks(env):
         assert rows[num["id"]]["result"] == "correct" and rows[num["id"]]["marks_awarded"] == 4
         assert rows[multi["id"]]["result"] == "partial" and rows[multi["id"]]["marks_awarded"] == 1
         assert res["score"] == 5
+    asyncio.run(run())
+
+
+def test_rebuilding_the_papers_keeps_questions_and_results(env):
+    """Admin → "Taiyaar papers dobara banao": new papers from the same bank. A paper a student has taken stays
+    (hidden) with its result; nothing else is deleted."""
+    server, as_, _ = env
+
+    async def run():
+        import bank_pack
+        import bank_reset
+        db = server.db
+        await _replace(server, as_)
+        _, res = await _full_marks_on_cbt(server, as_, "fb2-paper-jee-main-1")
+        n_q, n_att = await db.questions.count_documents({}), await db.attempts.count_documents({})
+        # the live bank was loaded before these fixes: no "template" tag, the listed questions still approved
+        await db.questions.update_many({}, {"$pull": {"tags": "template"}})
+        await db.questions.update_many({"status": "review"}, {"$set": {"status": "approved"}, "$unset": {"review_note": ""}})
+        listed = await db.questions.count_documents({"id": {"$in": list(bank_pack.retired())}})
+
+        mid = (await as_(STUDENT, cbt_api=True).post("/api/cbt/attempts/start", json={"test_id": "fb2-paper-cuet-biology-1"})).json()
+        assert (await as_(STUDENT).post("/api/admin/bank/papers/rebuild", json={})).status_code == 403
+        before = (await as_(ADMIN).get("/api/admin/bank/papers")).json()
+        assert before["taken"] == 2 and before["papers"] >= len(FIRST_PAPERS) and before["last"] is None
+        r = await as_(ADMIN).post("/api/admin/bank/papers/rebuild", json={})
+        assert r.status_code == 200, r.text
+        out = r.json()
+        assert out["result"]["rev"] == 2 and out["result"]["kept_hidden"] == 2 and out["result"]["sent_to_review"] == listed
+        assert out["result"]["tagged"] > 0 and out["papers"] == out["result"]["papers"] and out["taken"] == 0
+        if before["template_share"] and out["template_share"]:
+            assert out["template_share"] <= before["template_share"]
+
+        assert await db.questions.count_documents({}) == n_q and await db.attempts.count_documents({}) == n_att
+        old = await db.tests.find_one({"id": "fb2-paper-jee-main-1"})
+        assert old["published"] is False and old["retired"] is True and len(old["question_ids"]) == 75
+        assert await db.tests.find_one({"id": "fb2-paper-neet-full-1"}) is None          # nobody took it: replaced
+        new = await db.tests.find_one({"id": "fb2-paper-jee-main-1-r2"})
+        assert new["published"] is True and new["paper_key"] == "jee-main-1" and len(new["question_ids"]) == 75
+        qs = [q async for q in db.questions.find({"id": {"$in": new["question_ids"]}})]
+        assert all(q["status"] == "approved" for q in qs)
+        # students see the new paper, not the hidden one; the old result still opens
+        listing = (await as_(STUDENT).get("/api/tests")).json()
+        ids = {t["id"] for t in listing}
+        assert "fb2-paper-jee-main-1-r2" in ids and "fb2-paper-jee-main-1" not in ids
+        assert (await as_(STUDENT).get(f"/api/attempts/{res['id']}")).status_code == 200
+        # the hidden paper still opens for the student who took it, not for anyone else
+        assert (await as_(STUDENT, cbt_api=True).get("/api/cbt/exam/fb2-paper-jee-main-1")).status_code == 200
+        other = {**STUDENT, "id": "someone-else", "email": "other@x.in"}
+        assert (await as_(other, cbt_api=True).get("/api/cbt/exam/fb2-paper-jee-main-1")).status_code == 403
+        assert (await as_(other, cbt_api=True).post("/api/cbt/attempts/start", json={"test_id": "fb2-paper-jee-main-1"})).status_code == 403
+        s2 = as_(STUDENT, cbt_api=True)
+        assert (await s2.get("/api/cbt/exam/fb2-paper-cuet-biology-1")).status_code == 200
+        again_start = await s2.post("/api/cbt/attempts/start", json={"test_id": "fb2-paper-cuet-biology-1"})
+        assert again_start.status_code == 200 and again_start.json()["id"] == mid["id"]            # resumes
+        done = await s2.post(f"/api/cbt/attempts/{mid['id']}/submit", json={})
+        assert done.status_code == 200, done.text
+        # a second run makes "-r3" papers and leaves approved-again questions alone
+        one = next(iter(bank_pack.retired()))
+        if await db.questions.find_one({"id": one}):
+            await db.questions.update_one({"id": one}, {"$set": {"status": "approved"}})
+        again = (await as_(ADMIN).post("/api/admin/bank/papers/rebuild", json={})).json()
+        assert again["result"]["rev"] == 3 and again["result"]["sent_to_review"] == 0
+        assert await db.tests.find_one({"id": "fb2-paper-jee-main-1-r2"}) is None
+        assert (await db.tests.find_one({"id": "fb2-paper-jee-main-1-r3"}))["published"] is True
+        # practice keeps template questions to a fifth
+        t = await server.practice_generate(server.PracticeIn(subjects=["Chemistry"], count=20), STUDENT)
+        got = [q async for q in db.questions.find({"id": {"$in": t["question_ids"]}})]
+        assert sum(bank_pack.is_template(q["text"], q.get("style")) for q in got) <= 4
     asyncio.run(run())

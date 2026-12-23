@@ -1,0 +1,434 @@
+# Questions of fnjee-pack-2026-12 kept out of students' papers (status: review). id<TAB>reason
+fq-00d6d2e6e52f2f8d	stem is a sentence fragment
+fq-015962fb9e923056	whole-number answer shown rounded
+fq-01f8097fbcd464b1	stem has an unfilled either/or slot
+fq-03288473b86cc3fd	stem is a sentence fragment
+fq-045b9f94beb1cec3	stem is a sentence fragment
+fq-057ce3f562e4caab	stem is a sentence fragment
+fq-05d074ac5592ec90	stem has an unfilled either/or slot
+fq-064ae7cc6c00b7e5	whole-number answer shown rounded
+fq-065fe683c3ba89c4	stem is a sentence fragment
+fq-06942d7637236a2f	whole-number answer shown rounded
+fq-06fb36d7c019b767	stem is a sentence fragment
+fq-0730caa415ee2c4a	stem is a sentence fragment
+fq-0775dcf65726ab63	stem is a sentence fragment
+fq-07bc0a89ed8c363d	whole-number answer shown rounded
+fq-09cc178707fa4484	stem is a sentence fragment
+fq-09dddc42d15211ea	whole-number answer shown rounded
+fq-09e298ae06076765	whole-number answer shown rounded
+fq-0a6cc2b5f9476bc7	stem is a sentence fragment
+fq-0d2609c2e32c220c	stem has an unfilled either/or slot
+fq-0d2a7f5b573c5d39	whole-number answer shown rounded
+fq-0d684c54637b106b	stem is a sentence fragment
+fq-0e90418a671bfc3c	stem is a sentence fragment
+fq-0edf75c8b8843acc	stem has an unfilled either/or slot
+fq-0f78cc6ae1f90acb	stem has an unfilled either/or slot
+fq-0f84fa240155da9c	stem is a sentence fragment
+fq-105052bcf9c9161a	stem is a sentence fragment
+fq-10896cee8c7270bf	two options mean the same
+fq-110ce58c05660f54	stem is a sentence fragment
+fq-12b43ff490dfe9e4	stem is a sentence fragment
+fq-1312a7bdbfcb97dd	stem is a sentence fragment
+fq-133698f2b92c1291	stem is a sentence fragment
+fq-13658b97303ca033	stem is a sentence fragment
+fq-15add480658c6c3c	two options mean the same
+fq-160a8329907dfaf9	stem is a sentence fragment
+fq-173bba776b24a79b	two options mean the same
+fq-1765052e99a8c7a5	stem is a sentence fragment
+fq-17fcbd8b183b5bef	stem is a sentence fragment
+fq-1811073df82869f2	stem is a sentence fragment
+fq-181cba6d93e4f8e0	stem is a sentence fragment
+fq-18c309493562a855	a second option is also correct
+fq-18e28f94ff8d4fcd	a second option is also correct
+fq-1b3950b23449aa5d	stem is a sentence fragment
+fq-1b741886f83933cd	stem is a sentence fragment
+fq-1bd9267793acb557	stem is a sentence fragment
+fq-1c018f822ec66b61	stem is a sentence fragment
+fq-1c724f8ea9734c99	whole-number answer shown rounded
+fq-1c997c8ac0a7a747	stem is a sentence fragment
+fq-1d3629fabda2d428	whole-number answer shown rounded
+fq-1da7e8b1be2f7287	two options mean the same
+fq-1dcc697f047b8d4e	stem is a sentence fragment
+fq-1dddc4fc8e2e4239	stem is a sentence fragment
+fq-1e3554d5510d79e4	stem has an unfilled either/or slot
+fq-1e7b7b4a7f1fafb7	a second option is also correct
+fq-1e91afa6eab04fad	stem has an unfilled either/or slot
+fq-2012b14dc8439a34	stem is a sentence fragment
+fq-2034530adb2a0bea	stem is a sentence fragment
+fq-208ee71c1282eff0	stem is a sentence fragment
+fq-20956c5c17ede195	stem has an unfilled either/or slot
+fq-21f6cef2071fcb38	a second option is also correct
+fq-22c5691fccd632d7	stem has an unfilled either/or slot
+fq-237270e2f581f579	stem is a sentence fragment
+fq-246d1dc2440f5645	stem is a sentence fragment
+fq-25122c7471083dad	stem is a sentence fragment
+fq-25a34bdde75ec02d	stem is a sentence fragment
+fq-2635fb9c68cbb924	stem is a sentence fragment
+fq-270cc2d96530c21f	stem is a sentence fragment
+fq-27719c843c4fc64d	stem is a sentence fragment
+fq-296ca5b85271ee0d	whole-number answer shown rounded
+fq-297f4cddc263b05c	stem has an unfilled either/or slot
+fq-2a379af654bcf134	stem is a sentence fragment
+fq-2c06797dea002d03	stem is a sentence fragment
+fq-2d14591e60efe0b3	a second option is also correct
+fq-2e5eb6a3a4a24d77	stem has an unfilled either/or slot
+fq-2eca7b7740c8a82b	two options mean the same
+fq-2edae25e02485c7f	stem is a sentence fragment
+fq-30475064d9e2b9a1	stem has an unfilled either/or slot
+fq-31265f907bf9d5c8	stem has an unfilled either/or slot
+fq-3142a0890042a324	stem is a sentence fragment
+fq-31c5e952d567f559	stem is a sentence fragment
+fq-3330d60e39be3bb5	stem is a sentence fragment
+fq-34526c803fa22cbf	whole-number answer shown rounded
+fq-345fedbb99a6ca30	stem is a sentence fragment
+fq-36b806d4111de4ae	whole-number answer shown rounded
+fq-37faa315f2d46c4c	stem is a sentence fragment
+fq-391aa098358c6fa1	a second option is also correct
+fq-3a8e40cc5a31378c	stem has an unfilled either/or slot
+fq-3ade86dcf9b40300	whole-number answer shown rounded
+fq-3bf097ec22f46cf4	whole-number answer shown rounded
+fq-3bfe270bdaebad50	stem is a sentence fragment
+fq-3cb94a79d73f7e7a	stem is a sentence fragment
+fq-3cbf5efa5a911d4d	stem is a sentence fragment
+fq-3cc77b99111b17d2	stem is a sentence fragment
+fq-3d63ea93f3b43f90	stem is a sentence fragment
+fq-3df1f73b40685120	stem has an unfilled either/or slot
+fq-3e3ef9a23606bce8	stem is a sentence fragment
+fq-3e8124e37c645e2f	two options mean the same
+fq-3e87be923e03d553	two options mean the same
+fq-3ec76cce8ab65969	stem is a sentence fragment
+fq-3feb7746b2718eeb	stem is a sentence fragment
+fq-405fd27b4d3bda6f	stem is a sentence fragment
+fq-4085ee92fb1a03a4	whole-number answer shown rounded
+fq-412d9b2f2821d473	two options mean the same
+fq-41daeb59c01c066c	stem is a sentence fragment
+fq-421956a0f4c130fd	stem is a sentence fragment
+fq-43db26f952a8dd7e	whole-number answer shown rounded
+fq-4420c425ad750828	stem has an unfilled either/or slot
+fq-447375bdfd523f55	two options mean the same
+fq-45a33f8b3a4b74fb	stem is a sentence fragment
+fq-45a7b6577a9f0920	two options mean the same
+fq-4601c3d875ea0262	a second option is also correct
+fq-4647f71fd1ca2a38	stem is a sentence fragment
+fq-479af29a2e0eaac3	stem has an unfilled either/or slot
+fq-47bd0715b3c57633	stem is a sentence fragment
+fq-4a500f645c99b9dc	stem is a sentence fragment
+fq-4ab88ff1a4b86d82	two options mean the same
+fq-4ade3daba13bbd19	stem is a sentence fragment
+fq-4af94e3239e216a3	stem has an unfilled either/or slot
+fq-4b090132d0ab1ebc	whole-number answer shown rounded
+fq-4b2b6f5d057897d6	stem is a sentence fragment
+fq-4b2f0aa62c25d27b	stem is a sentence fragment
+fq-4b4903b93cec29cd	whole-number answer shown rounded
+fq-4b6fc8e7bbd3383f	two options mean the same
+fq-4bdb5070966d873e	stem is a sentence fragment
+fq-4c16a85cd57b4ba4	stem is a sentence fragment
+fq-4c25b0d2549aa99f	stem is a sentence fragment
+fq-4d0c96e458448640	stem is a sentence fragment
+fq-4d50255a95624d34	stem is a sentence fragment
+fq-4d58f6cb3d2d1e8c	whole-number answer shown rounded
+fq-4d748c45b2b7a061	whole-number answer shown rounded
+fq-4f0b9aaa0d796185	stem is a sentence fragment
+fq-4f2fa4e8fd6511fc	stem is a sentence fragment
+fq-4f56f864f68ded06	stem is a sentence fragment
+fq-5006abd02d7be04d	two options mean the same
+fq-5223b5ecdf475e2d	stem is a sentence fragment
+fq-5303df4c123a983b	two options mean the same
+fq-532c42d5800ccdbf	stem is a sentence fragment
+fq-5335797cd010a373	stem has an unfilled either/or slot
+fq-550bb5009f753d05	stem is a sentence fragment
+fq-55d06f9c02f4652a	stem is a sentence fragment
+fq-5672823b879fb79a	stem is a sentence fragment
+fq-5700e913c0906d89	stem is a sentence fragment
+fq-57b1b63d962509ec	whole-number answer shown rounded
+fq-58732f81549b47f0	stem is a sentence fragment
+fq-5b9e2c0db28eacfe	stem is a sentence fragment
+fq-5c967990fcd79b3d	stem is a sentence fragment
+fq-5cb766133c69ce7c	stem is a sentence fragment
+fq-5d0f865f275102b5	stem is a sentence fragment
+fq-5db3b88489501ebb	two options mean the same
+fq-5e674836e8b023eb	stem is a sentence fragment
+fq-5e7128bea6d81d7a	two options mean the same
+fq-5ee044cf42a79ad6	stem is a sentence fragment
+fq-5ef915f084434788	stem is a sentence fragment
+fq-5f39ec6ffc432476	stem is a sentence fragment
+fq-5f817d8e7cf10e50	stem is a sentence fragment
+fq-5f967237ee9acd15	stem is a sentence fragment
+fq-5faaf9ad613cd5e7	whole-number answer shown rounded
+fq-5fe4121667d22e3f	stem is a sentence fragment
+fq-5fe876270a59fbbe	stem is a sentence fragment
+fq-5fe9818ce9d3131f	two options mean the same
+fq-609f1140a4961915	whole-number answer shown rounded
+fq-60d70cc67d43986d	two options mean the same
+fq-61622469b494758f	stem is a sentence fragment
+fq-61924e96b838f5b9	whole-number answer shown rounded
+fq-63c51911704aee70	stem has an unfilled either/or slot
+fq-6431dc154a96afcc	a second option is also correct
+fq-646c66917b8c83a5	stem is a sentence fragment
+fq-654d7019dc906bc4	stem is a sentence fragment
+fq-65aceba28baaad25	whole-number answer shown rounded
+fq-65c15e60c432f3c3	stem is a sentence fragment
+fq-65cf39c4ea831a06	stem is a sentence fragment
+fq-65d5056f791d8bfc	two options mean the same
+fq-65f17cf9726eb486	stem is a sentence fragment
+fq-666ed2bca9cf105e	whole-number answer shown rounded
+fq-675675f15ebb2cd7	whole-number answer shown rounded
+fq-686a653fe1d2a174	whole-number answer shown rounded
+fq-698bb43ba8a140da	stem has an unfilled either/or slot
+fq-69acb8ce78d738bb	stem is a sentence fragment
+fq-6b1a60754712d36d	two options mean the same
+fq-6b9b8968ad9f8acb	stem is a sentence fragment
+fq-6c1d3be95bdd4d54	a second option is also correct
+fq-6c577baec2df4613	a second option is also correct
+fq-6cc412ea4fd92c41	stem is a sentence fragment
+fq-6ce383bd16c84f2c	a second option is also correct
+fq-6dfc27af721bf7e8	two options mean the same
+fq-6e69e091d2395bcf	stem is a sentence fragment
+fq-6ebd7e4def324aef	stem is a sentence fragment
+fq-6f5f998beb92e4f3	whole-number answer shown rounded
+fq-7089692a480f0685	stem has an unfilled either/or slot
+fq-70974de898d12ec9	whole-number answer shown rounded
+fq-70f8732ce5601764	stem is a sentence fragment
+fq-7188711b3809c43a	stem is a sentence fragment
+fq-7221429f4a93af13	stem is a sentence fragment
+fq-7320f58517b0369b	stem is a sentence fragment
+fq-73964fe185c3756b	whole-number answer shown rounded
+fq-73d06e977d00acb2	stem is a sentence fragment
+fq-7606b6536559d684	stem has an unfilled either/or slot
+fq-763e0f916110407a	stem has an unfilled either/or slot
+fq-7641ba633eb51bcf	stem is a sentence fragment
+fq-768ae9e2407f34aa	stem is a sentence fragment
+fq-76a94f2fc6c6f33c	whole-number answer shown rounded
+fq-7701b71cec91c00f	a second option is also correct
+fq-777654a5773753fe	two options mean the same
+fq-7777122243b72f8b	whole-number answer shown rounded
+fq-78ee4da670b322c6	a second option is also correct
+fq-795ae79b4cd6ff33	stem is a sentence fragment
+fq-79700135f3de0282	stem is a sentence fragment
+fq-79a022d832121eff	stem is a sentence fragment
+fq-79b5230539a3c78e	two options mean the same
+fq-7a09ae016d82bc22	stem has an unfilled either/or slot
+fq-7a6a204f16aee4c0	stem is a sentence fragment
+fq-7a98f959aeeb41d9	stem is a sentence fragment
+fq-7aa6c504d35b2523	stem has an unfilled either/or slot
+fq-7b42ca9537957966	stem is a sentence fragment
+fq-7bcdb5402883ac23	stem is a sentence fragment
+fq-7c490627460fe24e	whole-number answer shown rounded
+fq-7d0d956e5ed25b6a	stem is a sentence fragment
+fq-7d3482a85af41aaf	stem has an unfilled either/or slot
+fq-7d5f4f2b24e30fac	whole-number answer shown rounded
+fq-7d9bfa92811b5909	stem is a sentence fragment
+fq-7dc019d4620fc20e	stem is a sentence fragment
+fq-7ddb1426e7752928	whole-number answer shown rounded
+fq-7e110a6854d4c9d5	stem is a sentence fragment
+fq-7e21fbd39aeb2bcd	stem is a sentence fragment
+fq-7e52625653ae8ea2	stem is a sentence fragment
+fq-7f5bbfd19031143d	two options mean the same
+fq-80a0810f056fb09f	stem is a sentence fragment
+fq-813c30d2eaa8782f	stem is a sentence fragment
+fq-823aae139a3bbbef	two options mean the same
+fq-82bc53aed9e15207	stem has an unfilled either/or slot
+fq-851a4a35acaae49e	stem is a sentence fragment
+fq-852de5456f6cf555	stem has an unfilled either/or slot
+fq-862d056a9b8ff8ed	stem is a sentence fragment
+fq-8634240d9b316112	stem has an unfilled either/or slot
+fq-865b2aafee679eab	a second option is also correct
+fq-87821fe18b9f2b8e	stem is a sentence fragment
+fq-885785032a0c8b57	stem is a sentence fragment
+fq-8859904e637a158e	stem is a sentence fragment
+fq-88bd7f36827ff5fa	stem is a sentence fragment
+fq-89f0395f34007025	stem is a sentence fragment
+fq-8a1852170c203521	whole-number answer shown rounded
+fq-8a4635a76a778fc9	two options mean the same
+fq-8a8376bac60d6ba9	stem is a sentence fragment
+fq-8ad4cfffa0cee2b9	stem is a sentence fragment
+fq-8b4be42f422563ab	a second option is also correct
+fq-8c29d900476146f6	stem is a sentence fragment
+fq-8c6537a2874538a5	stem is a sentence fragment
+fq-8d3bf54425accefe	stem is a sentence fragment
+fq-8d9b6b815e2a751a	two options mean the same
+fq-8dca28c17f798bbb	stem has an unfilled either/or slot
+fq-8e64a5fa42905743	stem is a sentence fragment
+fq-8ec84dcbce961fd2	whole-number answer shown rounded
+fq-8f0ddbbad6bf4030	stem is a sentence fragment
+fq-8fa7495955ad42ce	two options mean the same
+fq-9128b5fc33767e09	stem is a sentence fragment
+fq-9233e5df6379b2ab	stem is a sentence fragment
+fq-930d2d5df0f1ed4f	stem is a sentence fragment
+fq-93168f603ad42897	stem is a sentence fragment
+fq-934b6e6e46bedb1f	stem is a sentence fragment
+fq-9381a7294bcca3c6	stem is a sentence fragment
+fq-93a7c974102fd8c7	stem is a sentence fragment
+fq-93ca6b4e347d34ca	stem is a sentence fragment
+fq-9432fc231c91afc3	a second option is also correct
+fq-945985ffa5cc9a1c	stem is a sentence fragment
+fq-956ac7595ba1dff5	stem is a sentence fragment
+fq-967d0241bf988db8	whole-number answer shown rounded
+fq-96bfb4005aaaee6a	stem is a sentence fragment
+fq-96d5fc597244354a	stem is a sentence fragment
+fq-9771c0f56dfeaed6	whole-number answer shown rounded
+fq-9878c83755951a9e	a second option is also correct
+fq-98bb6bfe114109e8	stem is a sentence fragment
+fq-993dc5bf10e500dc	two options mean the same
+fq-99d257f488a2d5dc	stem is a sentence fragment
+fq-99e9b28af37b7d1e	stem has an unfilled either/or slot
+fq-9b1f8ebf40907309	stem is a sentence fragment
+fq-9bec3b7e3658e724	two options mean the same
+fq-9c0b2e51a5d44f1e	stem is a sentence fragment
+fq-9c53c7fb8e13c8f7	stem has an unfilled either/or slot
+fq-9c6f43d55cfb71f3	stem is a sentence fragment
+fq-9c989747f6093dda	stem is a sentence fragment
+fq-9cab9528164ddf04	two options mean the same
+fq-9f1ddcd86f33c711	stem has an unfilled either/or slot
+fq-9f6359c13fbf22ed	stem has an unfilled either/or slot
+fq-9f915de945f36043	stem is a sentence fragment
+fq-a10a3e89e0b5ed0d	stem is a sentence fragment
+fq-a1388130f1ecb388	stem has an unfilled either/or slot
+fq-a322e8733d6a6771	stem is a sentence fragment
+fq-a353cd18cf38b4b9	stem is a sentence fragment
+fq-a3d612f762aa60e2	stem is a sentence fragment
+fq-a50ad1dedf4ce825	a second option is also correct
+fq-a58c8f835cb4ed64	whole-number answer shown rounded
+fq-a6d187832ae423f5	stem is a sentence fragment
+fq-a798592807460526	stem is a sentence fragment
+fq-a7a572533df0a0f8	stem is a sentence fragment
+fq-a8a1d8a7049f4fc2	whole-number answer shown rounded
+fq-a8ead707538b74a8	two options mean the same
+fq-a8ed42d2807640f1	whole-number answer shown rounded
+fq-a989edccbbea4602	stem is a sentence fragment
+fq-a999e56b31ea81c3	stem has an unfilled either/or slot
+fq-aa6d5b6a62d7dc9b	stem is a sentence fragment
+fq-aaef0ed3a266c947	stem is a sentence fragment
+fq-ab15e3c16e652120	whole-number answer shown rounded
+fq-ab264eab6d98b1d6	stem has an unfilled either/or slot
+fq-abe4273c03c77815	two options mean the same
+fq-ac5fe7ab3d92d498	stem is a sentence fragment
+fq-ac6c138c223990b4	stem is a sentence fragment
+fq-ac8cf14b1e76bf54	two options mean the same
+fq-ad12d308b0e4e5ff	stem has an unfilled either/or slot
+fq-adc95015844a12df	stem is a sentence fragment
+fq-ae168a87588c369c	stem is a sentence fragment
+fq-aeb7a8f62c4022d0	two options mean the same
+fq-aebbd44fd11a3bb6	two options mean the same
+fq-af3181e230bcfbd6	stem is a sentence fragment
+fq-b0110f7605470f8e	whole-number answer shown rounded
+fq-b082421263bfc8da	a second option is also correct
+fq-b11b895bba1e65ca	stem has an unfilled either/or slot
+fq-b138b824c492d36a	two options mean the same
+fq-b1438df4e221d8d5	a second option is also correct
+fq-b1453e8bbf07ef1d	stem is a sentence fragment
+fq-b200afdaee540a71	stem is a sentence fragment
+fq-b3cc0aeefd2ad0ac	stem has an unfilled either/or slot
+fq-b472437b42c4dd86	whole-number answer shown rounded
+fq-b47d20febaf16e6e	stem is a sentence fragment
+fq-b55019423483c19f	stem is a sentence fragment
+fq-b5c6ab235ed605e3	stem is a sentence fragment
+fq-b6a69f2accbea7e0	whole-number answer shown rounded
+fq-b6c3a007691c566f	a second option is also correct
+fq-b75437e6facd2534	two options mean the same
+fq-b7c513b69f44a084	stem is a sentence fragment
+fq-b80eff38fe88e37e	stem has an unfilled either/or slot
+fq-b82f5525c21e3d5a	stem is a sentence fragment
+fq-b8c45b1d37c99f4a	whole-number answer shown rounded
+fq-ba0437c6af8c0859	stem has an unfilled either/or slot
+fq-bd22f39f0d33dbac	stem is a sentence fragment
+fq-be978383b3f0d012	stem is a sentence fragment
+fq-bed05ee038d864d6	stem is a sentence fragment
+fq-bee399d7fe7006e9	stem is a sentence fragment
+fq-bf4c03ca0f0a6065	stem is a sentence fragment
+fq-bf718a438e8d8533	stem has an unfilled either/or slot
+fq-bfbfdff9f9a23fa3	stem is a sentence fragment
+fq-c0492f345f74f19b	stem is a sentence fragment
+fq-c0ede387b6b3cdaa	stem is a sentence fragment
+fq-c1e911e6910a78ca	stem is a sentence fragment
+fq-c4ce103ef8101084	stem is a sentence fragment
+fq-c50f3fd67639ad23	stem has an unfilled either/or slot
+fq-c5f7895f97801cee	whole-number answer shown rounded
+fq-c73c1cf1a668e40e	whole-number answer shown rounded
+fq-c9f2ad0e34dca329	stem is a sentence fragment
+fq-cba17ea3334187e0	two options mean the same
+fq-cbd26155a3b6e297	whole-number answer shown rounded
+fq-cd680c201b728002	whole-number answer shown rounded
+fq-cd7c9811d041608d	two options mean the same
+fq-cd82296e390af56b	stem is a sentence fragment
+fq-ce6dbf9657050e03	stem is a sentence fragment
+fq-ceecc80a84ebb5ca	two options mean the same
+fq-cf373f17f0dc115d	stem is a sentence fragment
+fq-cf53384dab90af65	stem is a sentence fragment
+fq-cf583952001ebe63	whole-number answer shown rounded
+fq-cf72334df46e945f	whole-number answer shown rounded
+fq-cf85fdfe33f15524	two options mean the same
+fq-d019193ab6acb519	stem is a sentence fragment
+fq-d120e13017a32398	stem has an unfilled either/or slot
+fq-d1554b6ea2606a90	stem is a sentence fragment
+fq-d26fdade9270d91b	stem is a sentence fragment
+fq-d2ea4a52ac619e20	stem is a sentence fragment
+fq-d30d7116351233ef	stem is a sentence fragment
+fq-d4df43eb921fe620	stem has an unfilled either/or slot
+fq-d501827b478e4213	stem is a sentence fragment
+fq-d6248df7ec8c58d9	two options mean the same
+fq-d63d269e3c39a27f	stem is a sentence fragment
+fq-d711322d6f029a52	stem is a sentence fragment
+fq-d716913984885a2c	stem has an unfilled either/or slot
+fq-d750bfa65a692ad0	stem is a sentence fragment
+fq-d77264eeedfd2573	stem is a sentence fragment
+fq-daf0052e2ab8914f	stem is a sentence fragment
+fq-dc4e5cf0ee60f2f7	stem is a sentence fragment
+fq-dc95cd1c8e1a70cb	whole-number answer shown rounded
+fq-dca4b135f24ff913	stem is a sentence fragment
+fq-dd272afe04a07e13	stem is a sentence fragment
+fq-dd900e5669b49f47	a second option is also correct
+fq-de0d4655998c7bfe	stem is a sentence fragment
+fq-de1d1e1af834c8d3	stem is a sentence fragment
+fq-de4f4ceda6a6c315	two options mean the same
+fq-dea619e2c2d9dfe0	two options mean the same
+fq-deb90425f2dba24f	stem is a sentence fragment
+fq-e078c6e074670898	stem is a sentence fragment
+fq-e0e9199fb919ae27	whole-number answer shown rounded
+fq-e1d80584edc5a9bc	stem is a sentence fragment
+fq-e2a803e6de0d4d35	a second option is also correct
+fq-e386523b1d50d8cd	stem is a sentence fragment
+fq-e446f99178a598dd	stem is a sentence fragment
+fq-e60b9f1f0455f403	stem is a sentence fragment
+fq-e677e057a16e0ca6	stem is a sentence fragment
+fq-e68b940a4ef762ad	whole-number answer shown rounded
+fq-e78bd58a0e7e86d8	stem is a sentence fragment
+fq-e7ac5a45c22dfe8c	stem has an unfilled either/or slot
+fq-e7e2489bbcdc538b	stem has an unfilled either/or slot
+fq-e7f9089661ccddfa	stem is a sentence fragment
+fq-e80936ee36168b3a	stem has an unfilled either/or slot
+fq-ea4c360ac8bffb3b	whole-number answer shown rounded
+fq-eaa0b9d4bf1664a5	two options mean the same
+fq-eab6ae650e94ffa5	stem is a sentence fragment
+fq-eaff41f741f3bd43	stem has an unfilled either/or slot
+fq-eba8ba7b09f75733	stem is a sentence fragment
+fq-ebfc38a007d17112	stem is a sentence fragment
+fq-ed12789cb36b3ed5	stem is a sentence fragment
+fq-ed1f677cf105936f	whole-number answer shown rounded
+fq-ee76d35d99b4d9e1	stem is a sentence fragment
+fq-f0810d8a40fdfed3	stem is a sentence fragment
+fq-f0bcaef6c10c62d2	stem is a sentence fragment
+fq-f1490191496e7421	whole-number answer shown rounded
+fq-f27a149d2a1200a0	stem is a sentence fragment
+fq-f2f6127af2730e57	a second option is also correct
+fq-f3ec9570b4e4dc8a	stem is a sentence fragment
+fq-f4905d8ee0164190	stem is a sentence fragment
+fq-f4bee76fc068e343	stem has an unfilled either/or slot
+fq-f54b03a8ab84d553	stem is a sentence fragment
+fq-f5f4fea508355b86	whole-number answer shown rounded
+fq-f63072dede2b62af	stem has an unfilled either/or slot
+fq-f7fc42bf85046bad	stem has an unfilled either/or slot
+fq-f86ed40199dd4248	whole-number answer shown rounded
+fq-f928141146350b03	a second option is also correct
+fq-fa4ae77ad1ecec51	stem is a sentence fragment
+fq-fac0aa8acb328aba	stem has an unfilled either/or slot
+fq-fb79ad0c1f951d89	stem is a sentence fragment
+fq-fb7d855df6b65ba8	stem has an unfilled either/or slot
+fq-fc2b629feb8f8bd3	stem is a sentence fragment
+fq-fc55688c0093d8c3	whole-number answer shown rounded
+fq-fcee7631f8b178ed	stem has an unfilled either/or slot
+fq-fe575eef27fe5885	stem is a sentence fragment
+fq-ff2b0205cda3c9d0	whole-number answer shown rounded
+fq-ff3ec0702520970c	a second option is also correct
+fq-ffc77e27c56e8c14	stem is a sentence fragment
+fq-ffec6f79a153cbc5	stem is a sentence fragment

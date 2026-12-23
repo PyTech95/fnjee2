@@ -35,6 +35,39 @@ MARKS = {
 }
 _SHELL = re.compile(r"^(Consider the following statements|Read the following statements|Read the statements given below"
                     r"|Examine the statements given below)", re.I)
+# Every question built on one of the fixed frames ("Given below are two statements…", "Consider the following
+# statements…", Assertion–Reason, Match List…). 87 % of this pack is one of these, and students spot the
+# repetition, so papers and automatic sets keep them to a small share (tag "template").
+_TEMPLATE = re.compile(r"^(given below are two statements|consider the following statements|read the (following )?statements"
+                       r"|read the statements given below|examine the (following )?statements|examine the statements given below"
+                       r"|state whether each|complete each of the following|match list|assertion\b"
+                       r"|the following statements refer to|select all the correct statements|mark each correct statement)", re.I)
+TEMPLATE_STYLES = ("statements", "assertion_reason", "match")
+# tags that mark a template question: "template" on packs loaded from now on, the rest on the bank already live
+TEMPLATE_TAGS = ["template", "statement-set", "statements", "assertion-reason", "match"]
+RETIRED_FILE = PACK_DIR / f"{PACK_NAME}.retired.txt"
+_retired: dict = {}
+
+
+def is_template(text: str, style: str | None = None) -> bool:
+    return (style or "direct") in TEMPLATE_STYLES or bool(_TEMPLATE.match((text or "").strip()))
+
+
+def frame_of(text: str) -> str:
+    """The first five words of a question, to keep look-alike questions ("Which of these elements is the…")
+    from piling up in one paper."""
+    return " ".join(re.sub(r"[^A-Za-z ]", " ", text or "").lower().split()[:5])
+
+
+def retired() -> dict:
+    """{question id: reason} — questions of the pack kept out of students' papers (doubtful key, two options that
+    mean the same, a stem that is a sentence fragment). Listed by tools/find_pack_defects.py."""
+    if not _retired and RETIRED_FILE.exists():
+        for line in RETIRED_FILE.read_text(encoding="utf-8").splitlines():
+            if line.strip() and not line.startswith("#"):
+                qid, _, why = line.partition("\t")
+                _retired[qid.strip()] = why.strip() or "needs a check"
+    return _retired
 _FACT = re.compile(r"\((?:i|ii|iii|iv|v|vi|P|Q|R|S)\) (.{12,200}?)(?= \((?:i|ii|iii|iv|v|vi|P|Q|R|S)\) "
                    r"| (?:Identify|Which|How many|Select|Choose)\b|$)", re.S)
 
@@ -171,6 +204,8 @@ def to_doc(rec: dict, urls: dict, now: str) -> dict:
     tags = [] if style == "direct" else [style.replace("_", "-")]
     if _SHELL.match(rec["question"]):
         tags.append("statement-set")
+    if is_template(rec["question"], style):
+        tags.append("template")
     doc = {
         "id": qid, "type": qtype, "style": style, "subject": rec["subject"], "chapter": rec["chapter"],
         "topic": rec.get("topic") or "", "difficulty": rec.get("difficulty") or "medium",
@@ -191,6 +226,10 @@ def to_doc(rec: dict, urls: dict, now: str) -> dict:
             "maxLength": 10, "tolerance": 0.01 if qtype == "numerical" else 0}
     if qtype == "mcq_multi":
         doc["partial_marks_config"] = {"enabled": True, "per_correct": 1}
+    why = retired().get(qid)
+    if why:                                   # not for students until someone has looked at it
+        doc["status"] = "review"
+        doc["review_note"] = why
     return doc
 
 
@@ -226,6 +265,8 @@ def iter_docs(urls: dict, skip_text_keys: set, path: Path | None = None):
 
 
 def meta_of(doc: dict) -> dict:
+    template = is_template(doc.get("text") or "", doc.get("style"))
     return {"id": doc["id"], "exam": doc["exam"], "subject": doc["subject"], "class": doc["student_class"],
             "chapter": doc["chapter"], "type": doc["type"], "marks": doc["marks"],
-            "shell": "statement-set" in (doc.get("tags") or []), "facts": facts_of(doc["text"])}
+            "shell": template, "frame": "" if template else frame_of(doc.get("text") or ""),
+            "ok": (doc.get("status") or "approved") == "approved", "facts": facts_of(doc["text"])}

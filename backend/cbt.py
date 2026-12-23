@@ -143,13 +143,23 @@ def register_cbt(app, db, get_current_user, require_role, on_submit=None, gate=N
             raise HTTPException(403, "Not your attempt")
         return a
 
+    async def _own_retired(test: dict, user: dict, in_progress: bool = False) -> bool:
+        """A ready paper that was replaced by a newer version ("retired") is hidden from the lists, but a
+        student who already started or finished it can still open it — to carry on, submit and see the result."""
+        if not test.get("retired"):
+            return False
+        q = {"test_id": test["id"], "user_id": user["id"]}
+        if in_progress:
+            q["status"] = "in_progress"
+        return bool(await db.cbt_attempts.find_one(q, {"_id": 1}))
+
     # ---------- structure (view-only, no answers) ----------
     @router.get("/exam/{tid}")
     async def get_exam(tid: str, user: dict = Depends(require_role("student", "admin", "teacher"))):
         test = await db.tests.find_one({"id": tid}, {"_id": 0})
         if not test:
             raise HTTPException(404, "Exam not found")
-        if test.get("published") is False and user["role"] == "student":
+        if test.get("published") is False and user["role"] == "student" and not await _own_retired(test, user):
             raise HTTPException(403, "This exam is not published yet.")
         if gate and user["role"] == "student":
             why = gate(test, user)
@@ -236,7 +246,7 @@ def register_cbt(app, db, get_current_user, require_role, on_submit=None, gate=N
         test = await db.tests.find_one({"id": inp.test_id}, {"_id": 0})
         if not test:
             raise HTTPException(404, "Exam not found")
-        if test.get("published") is False:
+        if test.get("published") is False and not await _own_retired(test, user, in_progress=True):
             raise HTTPException(403, "This exam is not published yet.")
         if gate:
             why = gate(test, user)

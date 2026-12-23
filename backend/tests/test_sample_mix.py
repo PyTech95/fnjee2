@@ -39,6 +39,22 @@ def test_statement_sets_are_at_most_a_quarter(bank):
     asyncio.run(go())
 
 
+def test_every_template_kind_counts_towards_the_limit(bank):
+    """23 Dec: only "statement-set" was limited; two-statement, Assertion–Reason and Match questions filled the gap."""
+    async def go():
+        docs = []
+        for i in range(400):
+            q = _q(i, False)
+            q["tags"] = [["statements"], ["assertion-reason"], ["match"], ["template"], ["statement-set"], ["direct"], [], []][i % 8]
+            docs.append(q)
+        await bank.questions.insert_many(docs)
+        for n in (5, 10, 20, 45):
+            got = await server.sample_questions(server.auto_pool(), n)
+            templ = sum(bool(set(q["tags"]) - {"direct"}) for q in got)
+            assert len(got) == n and templ <= n // 5, (n, templ)
+    asyncio.run(go())
+
+
 def test_statement_sets_fill_in_when_the_others_run_out(bank):
     async def go():
         await bank.questions.insert_many([_q(i, i >= 3) for i in range(20)])   # only 3 plain questions

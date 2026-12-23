@@ -24,6 +24,7 @@ import QuestionEditDialog from "@/components/bank/QuestionEditDialog";
 import AiSuggestionNote from "@/components/bank/AiSuggestionNote";
 import AiFixPanel from "@/components/admin/AiFixPanel";
 import ReplaceBankPanel from "@/components/admin/ReplaceBankPanel";
+import RebuildPapersPanel from "@/components/admin/RebuildPapersPanel";
 import {
   EMPTY_FILTERS, SUBJECTS, NOT_SET, STATUS_STYLE, toParams, useQuestionPage, useTaxonomy, useFacets, classLabel,
 } from "@/lib/bank";
@@ -163,6 +164,7 @@ export default function QuestionBank() {
       </div>
 
       <ReplaceBankPanel onFinished={() => { applyFilters({ ...EMPTY_FILTERS }); refresh(); setBankVersion((v) => v + 1); }} />
+      <RebuildPapersPanel onFinished={() => { refresh(); setBankVersion((v) => v + 1); }} />
 
       <AiFixPanel key={bankVersion} onFinished={refresh} onShowIssue={(issue) => applyFilters({ ...EMPTY_FILTERS, issue })} />
 

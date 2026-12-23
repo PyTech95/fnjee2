@@ -184,50 +184,71 @@ def paper_specs() -> list:
 
 
 class _Pool:
-    """Questions matching one filter, by chapter, in a fixed shuffled order."""
+    """Questions matching one filter, by chapter, in a fixed shuffled order. Ordinary questions and template
+    questions (bank_pack.is_template) are kept apart, so a paper can ask for so many of each."""
 
     def __init__(self, metas: list, seed: str):
         by_ch: dict = {}
         for m in metas:
-            by_ch.setdefault(m["chapter"], []).append(m)
+            by_ch.setdefault(m["chapter"], ([], []))[1 if m["shell"] else 0].append(m)
         rnd = random.Random(seed)
+        self.seed = seed
         self.chapters = [by_ch[c] for c in sorted(by_ch)]
-        for lst in self.chapters:
-            rnd.shuffle(lst)
-        self.pos = [0] * len(self.chapters)
+        for pair in self.chapters:
+            for lst in pair:
+                rnd.shuffle(lst)
+        self.pos = [[0, 0] for _ in self.chapters]
 
-    def take(self, n: int, used: set, facts: set, shell_cap: int, start: int) -> list:
-        """Up to n questions, one chapter after another. Prefer: unused, a statement fact not yet in the paper,
-        and no more than shell_cap statement-set questions; relax those rules only when the pool runs short."""
-        out, shell = [], 0
-        if not self.chapters:
-            return out
-        for strict in (2, 1, 0):
-            stalled, ci = 0, start % len(self.chapters)
-            while len(out) < n and stalled < len(self.chapters):
-                lst, p = self.chapters[ci], self.pos[ci]
-                while p < len(lst) and lst[p]["id"] in used:
-                    p += 1
-                self.pos[ci] = p
-                found = None
-                for j in range(p, min(len(lst), p + 80)):
-                    m = lst[j]
-                    if m["id"] in used or (strict >= 2 and m["shell"] and shell >= shell_cap) \
-                            or (strict >= 1 and facts.intersection(m["facts"])):
-                        continue
-                    found = m
-                    break
-                if found:
-                    out.append(found)
-                    used.add(found["id"])
-                    facts.update(found["facts"])
-                    shell += found["shell"]
-                    stalled = 0
-                else:
-                    stalled += 1
-                ci = (ci + 1) % len(self.chapters)
-            if len(out) >= n:
+    def ordinary(self) -> int:
+        return sum(len(pair[0]) for pair in self.chapters)
+
+    def _round(self, kind: int, n: int, used: set, facts: set, frames: dict, start: int, strict: int) -> list:
+        """Up to n questions of one kind (0 ordinary, 1 template), one chapter after another."""
+        out, stalled, ci = [], 0, start % len(self.chapters)
+        while len(out) < n and stalled < len(self.chapters):
+            lst, p = self.chapters[ci][kind], self.pos[ci][kind]
+            while p < len(lst) and lst[p]["id"] in used:
+                p += 1
+            self.pos[ci][kind] = p
+            found = None
+            for j in range(p, min(len(lst), p + 80)):
+                m = lst[j]
+                if m["id"] in used or (strict >= 1 and facts.intersection(m["facts"])) \
+                        or (strict >= 2 and m.get("frame") and frames.get(m["frame"], 0) >= 2):
+                    continue
+                found = m
                 break
+            if found:
+                out.append(found)
+                used.add(found["id"])
+                facts.update(found["facts"])
+                if found.get("frame"):
+                    frames[found["frame"]] = frames.get(found["frame"], 0) + 1
+                stalled = 0
+            else:
+                stalled += 1
+            ci = (ci + 1) % len(self.chapters)
+        return out
+
+    def take(self, n: int, used: set, facts: set, shell_cap: int, start: int, frames: dict | None = None) -> list:
+        """n questions (fewer if the pool runs out): n − shell_cap ordinary ones first, then template questions.
+        Prefer: no more than two questions that open with the same five words (frames: counts for the paper so
+        far) and a statement fact not yet in the paper; those rules are relaxed only when the pool runs short."""
+        frames = frames if frames is not None else {}
+        if not self.chapters:
+            return []
+        out: list = []
+        want = max(0, n - shell_cap)
+        for strict in (2, 0):
+            if len(out) < want:
+                out += self._round(0, want - len(out), used, facts, frames, start, strict)
+        for strict in (1, 0):
+            if len(out) < n:
+                out += self._round(1, n - len(out), used, facts, frames, start, strict)
+        for strict in (2, 0):                       # no template questions left (numerical sections): ordinary ones
+            if len(out) < n:
+                out += self._round(0, n - len(out), used, facts, frames, start, strict)
+        random.Random(f"{self.seed}|{start}|{n}").shuffle(out)
         return out
 
 
@@ -236,7 +257,8 @@ def plan_papers(meta: list) -> list:
     cannot be filled completely is left out."""
     by_es: dict = {}
     for m in meta:
-        by_es.setdefault((m["exam"], m["subject"]), []).append(m)
+        if m.get("ok", True):                       # questions under review stay out of papers
+            by_es.setdefault((m["exam"], m["subject"]), []).append(m)
     pools: dict = {}
 
     def pool(f):
@@ -249,12 +271,23 @@ def plan_papers(meta: list) -> list:
 
     used: set = set()
     marks_of = {m["id"]: float(m["marks"]) for m in meta}
+    specs = paper_specs()
+    # Template questions ("Given below are two statements…", Assertion–Reason, Match List) are at most a fifth of
+    # a section. Where a pool has too few ordinary questions for all its papers, they are shared out evenly, so
+    # the first papers do not take them all and leave the later ones with templates only.
+    demand: dict = {}
+    for spec in specs:
+        for _, f, n, _ in spec[8]:
+            demand[f] = demand.get(f, 0) + n
+    share = {f: min(1.0, pool(f).ordinary() / need) for f, need in demand.items()}
     out = []
-    for i, (pid, title, exam, ptype, minutes, negative, desc, instr, groups) in enumerate(paper_specs()):
+    for i, (pid, title, exam, ptype, minutes, negative, desc, instr, groups) in enumerate(specs):
         facts: set = set()
+        frames: dict = {}
         sections, ok = [], True
         for name, f, n, note in groups:
-            got = pool(f).take(n, used, facts, max(1, n // 4), start=i)
+            cap = max(n // 5, n - int(n * share[f] * 0.97))
+            got = pool(f).take(n, used, facts, cap, start=i, frames=frames)
             if len(got) < n:
                 ok = False
                 break
@@ -280,6 +313,96 @@ def plan_papers(meta: list) -> list:
             "sections": sections, "question_ids": qids, "created_by_role": "system", "series": bank_pack.PACK_NAME,
         })
     return out
+
+
+# ---------------------------------------------------------------------------------------------
+# Ready papers again from the questions already in the bank (nothing else is touched)
+# ---------------------------------------------------------------------------------------------
+PAPERS_ID = "bank_papers"
+_READY = {"id": {"$regex": "^" + PAPER_PREFIX}, "retired": {"$ne": True}}
+_META_FIELDS = {"_id": 0, "id": 1, "exam": 1, "subject": 1, "student_class": 1, "chapter": 1, "type": 1, "marks": 1,
+                "style": 1, "text": 1, "status": 1}
+
+
+async def tag_templates(db) -> int:
+    """Mark every template question of the loaded pack (tag "template"), so automatic sets can limit them."""
+    r = await db.questions.update_many(
+        {"series": bank_pack.PACK_NAME, "tags": {"$ne": "template"},
+         "$or": [{"style": {"$in": list(bank_pack.TEMPLATE_STYLES)}},
+                 {"text": {"$regex": bank_pack._TEMPLATE.pattern, "$options": "i"}}]},
+        {"$addToSet": {"tags": "template"}})
+    return r.modified_count
+
+
+async def retire_listed(db) -> int:
+    """Questions on the pack's retired list go to "review" (once: one the admin approved again stays approved)."""
+    by_reason: dict = {}
+    for qid, why in bank_pack.retired().items():
+        by_reason.setdefault(why, []).append(qid)
+    n = 0
+    for why, ids in by_reason.items():
+        r = await db.questions.update_many({"id": {"$in": ids}, "status": "approved", "review_note": {"$exists": False}},
+                                           {"$set": {"status": "review", "review_note": why, "updated_at": _now()}})
+        n += r.modified_count
+    return n
+
+
+async def _template_share(db, tests: list) -> Optional[float]:
+    ids = list({q for t in tests for q in (t.get("question_ids") or [])})
+    if not ids:
+        return None
+    n = t = 0
+    for i in range(0, len(ids), 5000):
+        async for d in db.questions.find({"id": {"$in": ids[i:i + 5000]}}, {"_id": 0, "text": 1, "style": 1}):
+            n += 1
+            t += bank_pack.is_template(d.get("text") or "", d.get("style"))
+    return round(t / n, 3) if n else None
+
+
+async def papers_info(db) -> dict:
+    """For the admin panel: the ready papers now, how many a student has already taken, and the last rebuild."""
+    tests = await db.tests.find(_READY, {"_id": 0, "id": 1, "question_ids": 1}).to_list(None)
+    ids = [t["id"] for t in tests]
+    taken = set(await db.attempts.distinct("test_id", {"test_id": {"$in": ids}})) | \
+        set(await db.cbt_attempts.distinct("test_id", {"test_id": {"$in": ids}}))
+    return {"papers": len(tests), "taken": len(taken), "template_share": await _template_share(db, tests),
+            "last": await db.settings.find_one({"id": PAPERS_ID}, {"_id": 0})}
+
+
+async def rebuild_papers(db, by: str = "") -> dict:
+    """Plan the ready papers again from the approved questions in the bank: ordinary questions first, template
+    questions a small share. Questions, results and students stay. A paper somebody has taken is kept (hidden
+    from the lists) so its results still open; the others are replaced."""
+    tagged = await tag_templates(db)
+    retired = await retire_listed(db)
+    exams = sorted({spec[2] for spec in paper_specs()})
+    meta = []
+    async for d in db.questions.find({"status": "approved", "personal": {"$ne": True}, "exam": {"$in": exams}}, _META_FIELDS):
+        if d.get("id") and d.get("subject") and d.get("chapter") and d.get("type") and d.get("marks") is not None:
+            meta.append(bank_pack.meta_of(d))
+    plan = await asyncio.to_thread(plan_papers, meta)
+    if len(plan) < len(paper_specs()) // 2:
+        raise ValueError(f"Only {len(plan)} of {len(paper_specs())} papers can be made from the questions in the bank — "
+                         "nothing was changed.")
+    old = await db.tests.find(_READY, {"_id": 0, "id": 1}).to_list(None)
+    old_ids = [t["id"] for t in old]
+    taken = set(await db.attempts.distinct("test_id", {"test_id": {"$in": old_ids}})) | \
+        set(await db.cbt_attempts.distinct("test_id", {"test_id": {"$in": old_ids}}))
+    last = await db.settings.find_one({"id": PAPERS_ID}, {"_id": 0}) or {}
+    rev = int(last.get("rev") or 1) + 1
+    now = _now()
+    async for t in db.tests.find({"id": {"$in": sorted(taken)}}, {"_id": 0, "id": 1, "title": 1}):
+        await db.tests.update_one({"id": t["id"]}, {"$set": {
+            "published": False, "retired": True, "retired_at": now,
+            "title": f"{t.get('title') or 'Paper'} — old version"}})
+    removed = (await db.tests.delete_many({"id": {"$in": [i for i in old_ids if i not in taken]}})).deleted_count
+    docs = [{**p, "id": f"{p['id']}-r{rev}", "paper_key": p["id"][len(PAPER_PREFIX):], "created_at": now} for p in plan]
+    await db.tests.insert_many([dict(d) for d in docs])
+    result = {"id": PAPERS_ID, "rev": rev, "at": now, "by": by, "papers": len(docs), "kept_hidden": len(taken),
+              "replaced": removed, "tagged": tagged, "sent_to_review": retired,
+              "template_share": await _template_share(db, docs)}
+    await db.settings.update_one({"id": PAPERS_ID}, {"$set": result}, upsert=True)
+    return result
 
 
 # ---------------------------------------------------------------------------------------------
