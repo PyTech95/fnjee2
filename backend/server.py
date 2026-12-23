@@ -1798,18 +1798,20 @@ def with_filter(q: dict, extra: dict) -> dict:
 
 
 async def sample_questions(match: dict, n: int, database=None) -> list:
-    """``n`` random questions matching ``match``. Statement-set questions ("which statement is correct?",
-    built from a shared list of facts) are at most a quarter of them when the bank has enough of the
-    others, so an automatic paper does not repeat that one pattern again and again."""
+    """``n`` random questions matching ``match``. Template questions ("Given below are two statements…",
+    "Consider the following statements…", Assertion–Reason, Match List — most of the Dec 2026 pack) are at
+    most a fifth of them when the bank has enough ordinary ones, so an automatic paper does not repeat the
+    same few frames again and again."""
+    import bank_pack
     database = database if database is not None else db
     if n <= 0:
         return []
     proj = {"$project": {"_id": 0}}
     plain = await database.questions.aggregate([
-        {"$match": {"$and": [match, {"tags": {"$ne": "statement-set"}}]}}, {"$sample": {"size": n}}, proj]).to_list(n)
-    want_sets = n - min(len(plain), n - n // 4)
+        {"$match": {"$and": [match, {"tags": {"$nin": bank_pack.TEMPLATE_TAGS}}]}}, {"$sample": {"size": n}}, proj]).to_list(n)
+    want_sets = n - min(len(plain), n - n // 5)
     sets = await database.questions.aggregate([
-        {"$match": {"$and": [match, {"tags": "statement-set"}]}}, {"$sample": {"size": want_sets}}, proj
+        {"$match": {"$and": [match, {"tags": {"$in": bank_pack.TEMPLATE_TAGS}}]}}, {"$sample": {"size": want_sets}}, proj
     ]).to_list(want_sets) if want_sets > 0 else []
     picked = plain[:n - len(sets)] + sets
     random.shuffle(picked)
@@ -5459,6 +5461,28 @@ async def bank_replace_start(payload: dict, user: dict = Depends(require_role('a
     return await bank_replace_info(user)
 
 
+@api.get("/admin/bank/papers")
+async def bank_papers_info(user: dict = Depends(require_role('admin'))):
+    """The ready papers now (how many, how many already taken, share of template questions) and the last rebuild."""
+    import bank_reset
+    return await bank_reset.papers_info(db)
+
+
+@api.post("/admin/bank/papers/rebuild")
+async def bank_papers_rebuild(user: dict = Depends(require_role('admin'))):
+    """Make the ready papers again from the questions already in the bank — ordinary questions first. Questions,
+    students and results are not touched; a paper somebody has taken is kept (hidden) so its results still open."""
+    import bank_reset
+    if _bank_job_running():
+        raise HTTPException(409, "The question bank is being replaced — try again when it has finished")
+    try:
+        result = await bank_reset.rebuild_papers(db, by=user.get("email") or user["id"])
+    except ValueError as e:
+        raise HTTPException(400, str(e))
+    _stats_cache.clear()
+    return {**await bank_reset.papers_info(db), "result": result}
+
+
 app.include_router(api)
 
 # DigiALM-style CBT examination module (self-contained add-on).
@@ -5598,7 +5622,8 @@ async def _startup():
 
 
 NEET_DEMO_ID = "demo-cbt-neet"
-_DEMO_BAD_TAGS = ["picture-missing", "ai-unsure", "options-missing", "ai-mismatch", "text-error", "statement-set"]
+_DEMO_BAD_TAGS = ["picture-missing", "ai-unsure", "options-missing", "ai-mismatch", "text-error", "statement-set",
+                  "template", "statements", "assertion-reason", "match"]   # the free demo shows ordinary questions
 
 
 async def ensure_neet_demo(database=None) -> str:
