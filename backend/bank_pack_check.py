@@ -43,7 +43,8 @@ CLASSES = {"NEET": {"11", "12"}, "JEE Main": {"11", "12"}, "JEE Advanced": {"11"
 STYLES = {"direct", "statements", "assertion_reason", "match"}
 DIFFICULTY = {"easy", "medium", "hard"}
 FIELDS = {"exam", "subject", "class", "chapter", "topic", "difficulty", "type", "style", "question", "options",
-          "answer", "solution", "marks", "check", "figure", "figure_alt", "solution_figure", "solution_figure_alt"}
+          "answer", "solution", "marks", "check", "figure", "figure_alt", "solution_figure", "solution_figure_alt",
+          "family"}                # family: the kind of problem, for packs made by qgen (limits look-alikes in a paper)
 
 # Exact chapter names the FNJEE app accepts. key: "<group>|<subject>|<class>"; group = the exam, or JEE for both JEE exams.
 CHAPTERS = {

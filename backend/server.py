@@ -1807,9 +1807,29 @@ async def sample_questions(match: dict, n: int, database=None) -> list:
     if n <= 0:
         return []
     proj = {"$project": {"_id": 0}}
-    plain = await database.questions.aggregate([
-        {"$match": {"$and": [match, {"tags": {"$nin": bank_pack.TEMPLATE_TAGS}}]}}, {"$sample": {"size": n}}, proj]).to_list(n)
-    want_sets = n - min(len(plain), n - n // 5)
+    # Practice questions come in kinds (the same problem with other numbers — field "family"). A set gets about
+    # half of its ordinary questions from them, never more than two of a kind (four when the bank has nothing else).
+    not_template = {"tags": {"$nin": bank_pack.TEMPLATE_TAGS}}
+    old = await database.questions.aggregate([
+        {"$match": {"$and": [match, not_template, {"family": {"$exists": False}}]}}, {"$sample": {"size": n}}, proj]).to_list(n)
+    drawn = await database.questions.aggregate([
+        {"$match": {"$and": [match, not_template, {"family": {"$exists": True}}]}}, {"$sample": {"size": min(n * 3 + 20, 1500)}}, proj
+    ]).to_list(None)
+    import bank_reset
+    sets_max = min(n // 5, bank_reset.template_cap(n, match.get("subject")))     # fewer in Mathematics and Physics
+    quota = n - sets_max
+    practice, kinds, taken = [], {}, set()
+    for cap in (2, 4):
+        for d in drawn:
+            if kinds.get(d["family"], 0) < cap and d["id"] not in taken:
+                kinds[d["family"]] = kinds.get(d["family"], 0) + 1
+                taken.add(d["id"])
+                practice.append(d)
+        if len(practice) + len(old) >= quota:
+            break
+    k = min(len(practice), max(quota // 2, quota - len(old)))
+    plain = (practice[:k] + old[:max(0, quota - k)] + old[max(0, quota - k):] + practice[k:])[:n]
+    want_sets = n - min(len(plain), quota)
     sets = await database.questions.aggregate([
         {"$match": {"$and": [match, {"tags": {"$in": bank_pack.TEMPLATE_TAGS}}]}}, {"$sample": {"size": want_sets}}, proj
     ]).to_list(want_sets) if want_sets > 0 else []
@@ -5481,6 +5501,43 @@ async def bank_papers_rebuild(user: dict = Depends(require_role('admin'))):
         raise HTTPException(400, str(e))
     _stats_cache.clear()
     return {**await bank_reset.papers_info(db), "result": result}
+
+
+@api.get("/admin/bank/add")
+async def bank_add_info(user: dict = Depends(require_role('admin'))):
+    """The practice pack (worked numericals and geometry with figures): what it holds, how much is already in
+    the bank, and the state of the last run."""
+    import bank_reset
+    info = await bank_reset.add_info(db)
+    st = info.get("status")
+    if st and st.get("state") == "running" and not _bank_job_running():
+        st["state"] = "failed"
+        st["error"] = st.get("error") or "The server restarted while the job was running. Run it again to finish — nothing is added twice."
+    return {**info, "running": _bank_job_running()}
+
+
+@api.post("/admin/bank/add")
+async def bank_add_start(user: dict = Depends(require_role('admin'))):
+    """Add the practice pack to the question bank and make the ready papers again (as "rebuild papers" does).
+    No question, student or result is deleted; questions already in the bank are skipped, so it is safe to run
+    again. The job runs in the background."""
+    import bank_reset
+    import media_store
+    if _bank_job_running():
+        raise HTTPException(409, "A question-bank job is already running")
+
+    async def _job():
+        try:
+            await bank_reset.add_pack(db, by=user.get("email") or user["id"], media_dir=media_store.MEDIA_DIR)
+        except Exception:
+            pass        # recorded in the status document by bank_reset.add_pack
+        _stats_cache.clear()
+
+    task = asyncio.create_task(_job())
+    _bank_job["task"] = task
+    _bg_tasks.add(task); task.add_done_callback(_bg_tasks.discard)
+    await asyncio.sleep(0.3)
+    return await bank_add_info(user)
 
 
 app.include_router(api)
