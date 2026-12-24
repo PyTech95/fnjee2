@@ -1716,6 +1716,8 @@ async def get_test(tid: str, include_questions: bool = False, user: dict = Depen
                 q = dict(q)
                 q.pop("correct", None)
                 q.pop("hint", None)
+                for k in ("family", "series", "source", "tags", "review_note"):     # bank bookkeeping, of no use to a student
+                    q.pop(k, None)
                 if not reveal_solutions:
                     q.pop("explanation", None)
                     q.pop("explanation_image_url", None)

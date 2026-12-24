@@ -274,6 +274,14 @@ def test_adding_the_practice_pack_deletes_nothing_and_rebuilds_papers(env, small
         kinds = collections.Counter(x["family"] for x in used if x.get("family"))
         assert kinds and max(kinds.values()) <= 2                                   # in the new paper, two of a kind at most
 
+        # a student gets the question and nothing of the bank's bookkeeping (kind, pack, source, tags)
+        seen = await as_(STUDENT).get(f"/api/tests/{new['id']}?include_questions=true")
+        assert seen.status_code == 200, seen.text
+        qs = seen.json()["questions"]
+        assert len(qs) == 75 and not any(set(q) & {"family", "series", "source", "tags", "correct"} for q in qs)
+        staff = (await as_(ADMIN).get(f"/api/tests/{new['id']}?include_questions=true")).json()["questions"]
+        assert any(q.get("family") for q in staff) and all("correct" in q for q in staff)
+
         # running it again adds nothing twice
         r = await as_(ADMIN).post("/api/admin/bank/add", json={})
         assert r.status_code == 200
