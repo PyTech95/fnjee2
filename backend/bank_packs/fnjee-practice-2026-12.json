@@ -1,0 +1,24 @@
+{
+ "pack": "fnjee-practice-2026-12",
+ "total": 204624,
+ "by_exam": {
+  "Board": 9060,
+  "CUET": 11733,
+  "Foundation": 36558,
+  "JEE Advanced": 880,
+  "JEE Main": 63311,
+  "NEET": 36179,
+  "Olympiad": 46903
+ },
+ "by_subject": {
+  "Biology": 12195,
+  "Chemistry": 30256,
+  "Mathematics": 85980,
+  "Physics": 76193
+ },
+ "families": 217,
+ "question_figures": 13971,
+ "solution_animations": 0,
+ "svg_files": 7725,
+ "sha256": "c501670a48eba2447dbf839f7ada1b75aa06a2ea49b36c18e4789f96623b375e"
+}
