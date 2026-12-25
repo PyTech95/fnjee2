@@ -75,6 +75,7 @@ def env(tmp_path, monkeypatch, small_pack):
     import bank_pack
     monkeypatch.setattr(media_store, "MEDIA_DIR", tmp_path)
     monkeypatch.setattr(bank_pack, "PACK_FILE", small_pack)
+    monkeypatch.setattr(bank_pack, "ADDED_FILE", tmp_path / "no-practice-pack.zip")     # that pack has its own tests
     server.db = mongomock_motor.AsyncMongoMockClient()["fnjee_bank_replace"]
     server._courses_checked = None
     server._site_teachers_checked = None

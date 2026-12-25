@@ -67,7 +67,12 @@ async def preview(db) -> dict:
     by_exam: dict = dict(bank_pack.manifest().get("by_exam") or {})
     for d in bank_v2.build():
         by_exam[d["exam"]] = by_exam.get(d["exam"], 0) + 1
-    man = bank_pack.manifest()
+    man = dict(bank_pack.manifest())
+    if bank_pack.added_pack():
+        extra = bank_pack.manifest(bank_pack.added_pack())
+        for exam, k in (extra.get("by_exam") or {}).items():
+            by_exam[exam] = by_exam.get(exam, 0) + k
+        man["question_figures"] = man.get("question_figures", 0) + extra.get("question_figures", 0)
     return {
         "delete": {
             "questions": await db.questions.count_documents(OLD_BANK),
@@ -183,27 +188,48 @@ def paper_specs() -> list:
     return S
 
 
+# Practice questions (bank_pack ADDED pack: worked numericals and geometry, each with a "family" = the kind of
+# problem) are a set share of a section, by subject: a paper should read like the real exam, not like a
+# numerical worksheet, and Biology in particular has few calculations.
+PRACTICE_SHARE = {"Mathematics": 0.85, "Physics": 0.6, "Chemistry": 0.35, "Biology": 0.1}
+FAMILY_PER_PAPER = 2            # questions of one kind (same problem, other numbers) in a paper
+# Template questions (statements, Assertion–Reason, Match List) as a share of a section when the bank has enough
+# other questions — roughly what the real papers carry: hardly any in Mathematics, a few in Physics, more in
+# Chemistry and Biology. Never more than a fifth unless a pool has nothing else.
+TEMPLATE_SHARE = {"Mathematics": 0.05, "Physics": 0.1, "Chemistry": 0.2, "Biology": 0.2}
+
+
+def template_cap(n: int, subject) -> int:
+    """How many of n questions may be template questions, for a subject (a fifth when the subject is not one of the four)."""
+    return int(n * TEMPLATE_SHARE.get(subject, 0.2) + 0.5) if isinstance(subject, str) else n // 5
+
+
 class _Pool:
-    """Questions matching one filter, by chapter, in a fixed shuffled order. Ordinary questions and template
-    questions (bank_pack.is_template) are kept apart, so a paper can ask for so many of each."""
+    """Questions matching one filter, by chapter, in a fixed shuffled order. Three kinds are kept apart, so a
+    paper can ask for so many of each: 0 ordinary questions, 1 template questions (bank_pack.is_template),
+    2 practice questions (those with a family)."""
 
     def __init__(self, metas: list, seed: str):
         by_ch: dict = {}
         for m in metas:
-            by_ch.setdefault(m["chapter"], ([], []))[1 if m["shell"] else 0].append(m)
+            kind = 1 if m["shell"] else (2 if m.get("family") else 0)
+            by_ch.setdefault(m["chapter"], ([], [], []))[kind].append(m)
         rnd = random.Random(seed)
         self.seed = seed
         self.chapters = [by_ch[c] for c in sorted(by_ch)]
-        for pair in self.chapters:
-            for lst in pair:
+        for group in self.chapters:
+            for lst in group:
                 rnd.shuffle(lst)
-        self.pos = [[0, 0] for _ in self.chapters]
+        self.pos = [[0, 0, 0] for _ in self.chapters]
 
     def ordinary(self) -> int:
-        return sum(len(pair[0]) for pair in self.chapters)
+        return sum(len(group[0]) for group in self.chapters)
+
+    def practice(self) -> int:
+        return sum(len(group[2]) for group in self.chapters)
 
     def _round(self, kind: int, n: int, used: set, facts: set, frames: dict, start: int, strict: int) -> list:
-        """Up to n questions of one kind (0 ordinary, 1 template), one chapter after another."""
+        """Up to n questions of one kind, one chapter after another."""
         out, stalled, ci = [], 0, start % len(self.chapters)
         while len(out) < n and stalled < len(self.chapters):
             lst, p = self.chapters[ci][kind], self.pos[ci][kind]
@@ -214,7 +240,8 @@ class _Pool:
             for j in range(p, min(len(lst), p + 80)):
                 m = lst[j]
                 if m["id"] in used or (strict >= 1 and facts.intersection(m["facts"])) \
-                        or (strict >= 2 and m.get("frame") and frames.get(m["frame"], 0) >= 2):
+                        or (strict >= 2 and m.get("frame") and frames.get(m["frame"], 0) >= 2) \
+                        or (strict >= 1 and m.get("family") and frames.get("kind:" + m["family"], 0) >= FAMILY_PER_PAPER):
                     continue
                 found = m
                 break
@@ -224,30 +251,36 @@ class _Pool:
                 facts.update(found["facts"])
                 if found.get("frame"):
                     frames[found["frame"]] = frames.get(found["frame"], 0) + 1
+                if found.get("family"):
+                    frames["kind:" + found["family"]] = frames.get("kind:" + found["family"], 0) + 1
                 stalled = 0
             else:
                 stalled += 1
             ci = (ci + 1) % len(self.chapters)
         return out
 
-    def take(self, n: int, used: set, facts: set, shell_cap: int, start: int, frames: dict | None = None) -> list:
-        """n questions (fewer if the pool runs out): n − shell_cap ordinary ones first, then template questions.
-        Prefer: no more than two questions that open with the same five words (frames: counts for the paper so
-        far) and a statement fact not yet in the paper; those rules are relaxed only when the pool runs short."""
+    def take(self, n: int, used: set, facts: set, shell_cap: int, start: int, frames: dict | None = None,
+             practice_cap: int = 0) -> list:
+        """n questions (fewer if the pool runs out): up to practice_cap practice questions and ordinary questions
+        for the rest of the n − shell_cap that are not templates, then template questions. Prefer: no more than
+        two questions that open with the same five words or are of the same kind (frames: counts for the paper
+        so far) and a statement fact not yet in the paper; the rules are relaxed only when the pool runs short."""
         frames = frames if frames is not None else {}
         if not self.chapters:
             return []
         out: list = []
         want = max(0, n - shell_cap)
+        if practice_cap > 0:
+            out += self._round(2, min(practice_cap, want), used, facts, frames, start, 2)
         for strict in (2, 0):
             if len(out) < want:
                 out += self._round(0, want - len(out), used, facts, frames, start, strict)
         for strict in (1, 0):
             if len(out) < n:
                 out += self._round(1, n - len(out), used, facts, frames, start, strict)
-        for strict in (2, 0):                       # no template questions left (numerical sections): ordinary ones
+        for kind, strict in ((0, 2), (0, 0), (2, 2), (2, 1), (2, 0)):   # no template questions left: the others
             if len(out) < n:
-                out += self._round(0, n - len(out), used, facts, frames, start, strict)
+                out += self._round(kind, n - len(out), used, facts, frames, start, strict)
         random.Random(f"{self.seed}|{start}|{n}").shuffle(out)
         return out
 
@@ -273,21 +306,23 @@ def plan_papers(meta: list) -> list:
     marks_of = {m["id"]: float(m["marks"]) for m in meta}
     specs = paper_specs()
     # Template questions ("Given below are two statements…", Assertion–Reason, Match List) are at most a fifth of
-    # a section. Where a pool has too few ordinary questions for all its papers, they are shared out evenly, so
+    # a section, and fewer in Mathematics and Physics (TEMPLATE_SHARE). Where a pool has too few ordinary questions for all its papers, they are shared out evenly, so
     # the first papers do not take them all and leave the later ones with templates only.
     demand: dict = {}
     for spec in specs:
         for _, f, n, _ in spec[8]:
             demand[f] = demand.get(f, 0) + n
-    share = {f: min(1.0, pool(f).ordinary() / need) for f, need in demand.items()}
+    # practice questions count towards the supply of ordinary ones only up to their share of a section
+    pshare = {f: min(PRACTICE_SHARE.get(f[1], 0.5), pool(f).practice() / need) for f, need in demand.items()}
+    share = {f: min(1.0, (pool(f).ordinary() + need * pshare[f]) / need) for f, need in demand.items()}
     out = []
     for i, (pid, title, exam, ptype, minutes, negative, desc, instr, groups) in enumerate(specs):
         facts: set = set()
         frames: dict = {}
         sections, ok = [], True
         for name, f, n, note in groups:
-            cap = max(n // 5, n - int(n * share[f] * 0.97))
-            got = pool(f).take(n, used, facts, cap, start=i, frames=frames)
+            cap = max(template_cap(n, f[1]), n - int(n * share[f] * 0.97))
+            got = pool(f).take(n, used, facts, cap, start=i, frames=frames, practice_cap=int(n * pshare[f] + 0.5))
             if len(got) < n:
                 ok = False
                 break
@@ -321,7 +356,7 @@ def plan_papers(meta: list) -> list:
 PAPERS_ID = "bank_papers"
 _READY = {"id": {"$regex": "^" + PAPER_PREFIX}, "retired": {"$ne": True}}
 _META_FIELDS = {"_id": 0, "id": 1, "exam": 1, "subject": 1, "student_class": 1, "chapter": 1, "type": 1, "marks": 1,
-                "style": 1, "text": 1, "status": 1}
+                "style": 1, "text": 1, "status": 1, "family": 1}
 
 
 async def tag_templates(db) -> int:
@@ -406,6 +441,69 @@ async def rebuild_papers(db, by: str = "") -> dict:
 
 
 # ---------------------------------------------------------------------------------------------
+# Adding the practice pack to the bank that is already live (nothing is deleted)
+# ---------------------------------------------------------------------------------------------
+ADD_ID = "bank_add"
+
+
+async def add_info(db) -> dict:
+    """For the admin panel: what the practice pack holds, how much of it is already in the bank, the last run."""
+    path = bank_pack.added_pack()
+    man = bank_pack.manifest(path) if path else {}
+    return {"available": bool(path), "pack": {k: man.get(k) for k in ("total", "by_exam", "by_subject", "families", "question_figures")},
+            "in_bank": await db.questions.count_documents({"series": bank_pack.ADDED_NAME}),
+            "bank_total": await db.questions.count_documents({"personal": {"$ne": True}}),
+            "status": await db.settings.find_one({"id": ADD_ID}, {"_id": 0})}
+
+
+async def add_pack(db, by: str = "", media_dir=None) -> dict:
+    """Add the practice pack to the bank: questions already there (same id) are left as they are, the rest are
+    inserted, and the ready papers are then made again so that they use the new questions (rebuild_papers: a
+    paper somebody has taken is kept, hidden; the others are replaced). No question, student or result is deleted."""
+    import media_store
+    media_dir = Path(media_dir or media_store.MEDIA_DIR)
+
+    async def note(**fields):
+        await db.settings.update_one({"id": ADD_ID}, {"$set": {"id": ADD_ID, **fields}}, upsert=True)
+
+    await note(state="running", step="Checking the practice questions", started_at=_now(), finished_at=None, by=by, error=None)
+    try:
+        path = bank_pack.added_pack()
+        if not path:
+            raise ValueError("This version of the app has no practice pack.")
+        checked = await asyncio.to_thread(bank_pack.check, path)
+        await note(step="Saving the figures")
+        urls = await asyncio.to_thread(bank_pack.save_figures, media_dir, path)
+        added = present = 0
+        it = bank_pack.iter_docs(urls, set(), path, bank_pack.ADDED_NAME, bank_pack.ADDED_SOURCE)
+        while True:
+            nxt = await asyncio.to_thread(next, it, None)
+            if nxt is None:
+                break
+            batch, _ = nxt
+            ids = [d["id"] for d in batch]
+            there = {d["id"] async for d in db.questions.find({"id": {"$in": ids}}, {"_id": 0, "id": 1})}
+            new = [d for d in batch if d["id"] not in there]
+            if new:
+                await db.questions.insert_many(new, ordered=False)
+            added += len(new)
+            present += len(batch) - len(new)
+            await note(step=f"Adding the questions ({added + present:,} of {checked['questions']:,})")
+        await note(step="Making the papers again")
+        papers = await rebuild_papers(db, by=by)
+        result = {"state": "done", "step": "", "finished_at": _now(), "added": added, "already_there": present,
+                  "figures": len(urls), "kinds": checked.get("families", 0), "papers": papers.get("papers"),
+                  "template_share": papers.get("template_share")}
+        await note(**result)
+        log.info("practice pack added by %s: %s", by, result)
+        return result
+    except Exception as e:
+        log.exception("adding the practice pack failed")
+        await note(state="failed", finished_at=_now(), error=f"{type(e).__name__}: {e}"[:400])
+        raise
+
+
+# ---------------------------------------------------------------------------------------------
 # The replace itself
 # ---------------------------------------------------------------------------------------------
 async def _set(db, **fields):
@@ -436,6 +534,9 @@ async def run(db, by: str = "", media_dir=None, after_load=None) -> dict:
     try:
         v2_docs = await asyncio.to_thread(bank_v2.documents)
         checked = await asyncio.to_thread(bank_pack.check)
+        added = bank_pack.added_pack()
+        if added:
+            checked["questions"] += (await asyncio.to_thread(bank_pack.check, added))["questions"]
 
         await _set(db, step="Deleting the old questions")
         kept_tests = await _ids(db.tests, {"personal": True})
@@ -456,22 +557,31 @@ async def run(db, by: str = "", media_dir=None, after_load=None) -> dict:
 
         await _set(db, step="Saving figures and animations", deleted=deleted, old_seeds_retired=True)
         urls = await asyncio.to_thread(bank_pack.save_figures, media_dir)
+        if added:
+            urls.update(await asyncio.to_thread(bank_pack.save_figures, media_dir, added))
 
         await _set(db, step="Loading the new questions")
         await db.questions.insert_many([dict(d) for d in v2_docs])
         meta = [bank_pack.meta_of(d) for d in v2_docs]
         skip = {bank_pack.chk.norm_key(d["text"]) for d in v2_docs}
         loaded, expected = len(v2_docs), len(v2_docs) + checked["questions"]
-        it = bank_pack.iter_docs(urls, skip)
-        while True:
-            nxt = await asyncio.to_thread(next, it, None)
-            if nxt is None:
-                break
-            batch, m = nxt
-            await db.questions.insert_many(batch, ordered=False)
-            meta.extend(m)
-            loaded += len(batch)
-            await _set(db, step=f"Loading the new questions ({loaded:,} of {expected:,})")
+        its = [bank_pack.iter_docs(urls, skip)]
+        if added:
+            its.append(bank_pack.iter_docs(urls, skip, added, bank_pack.ADDED_NAME, bank_pack.ADDED_SOURCE))
+        have: set = set()
+        for it in its:
+            while True:
+                nxt = await asyncio.to_thread(next, it, None)
+                if nxt is None:
+                    break
+                batch, m = nxt
+                keep = [k for k, d in enumerate(batch) if d["id"] not in have]     # the same question in two packs
+                have.update(batch[k]["id"] for k in keep)
+                if keep:
+                    await db.questions.insert_many([batch[k] for k in keep], ordered=False)
+                meta.extend(m[k] for k in keep)
+                loaded += len(keep)
+                await _set(db, step=f"Loading the new questions ({loaded:,} of {expected:,})")
 
         await _set(db, step="Making the papers")
         papers = await asyncio.to_thread(plan_papers, meta)
